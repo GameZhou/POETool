@@ -44,7 +44,7 @@ def test_input_output_and_player_strings(glossary):
     item = "物品類別: 法杖\n稀有度: 稀有\n女獵人\n調和法杖\n--------\n物品等級: 82"
     assert "\n女獵人\nAttuned Wand\n" in normalize_zh_item_clipboard(item)
     payload = {"name": "Huntress", "rarity": "rare", "base_type": "Attuned Wand", "mods": []}
-    assert next(sections("trade parse", payload))[1] == "Huntress · 調和法杖（Attuned Wand）"
+    assert next(sections("trade parse", payload))[1] == "Huntress · 調和法杖"
     assert payload["base_type"] == "Attuned Wand"
 
 
