@@ -30,6 +30,10 @@ $env:POE2BRAIN_POB2_DIR = (Resolve-Path .workshop-dev\ExileWorkshop\runtime\pob2
 
 更完整的模块说明见 [项目结构与约定](AGENTS.md)，命令行与 MCP 接口见[引擎接口对照](docs/ENGINE_API.md)。
 
+例如，想改进角色分析页时，可以把下面这段交给自己的编程助手，并把方括号中的内容换成实际需求：
+
+> 请先读 AGENTS.md 和 CONTRIBUTING.md。我希望在角色分析页实现「[我想看到的效果]」。请从上表对应的桌面入口和测试开始，修改后用示例角色验证。提交前列出修改的文件、运行过的测试、结果，以及我打开工坊后应当看到的变化。
+
 ## 验证和打包
 
 先运行改动涉及的测试，例如：
