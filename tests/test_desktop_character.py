@@ -51,6 +51,7 @@ def test_poecharm_opens_original_unicode_save_with_compatible_portable(tmp_path,
     from poe2brain.desktop_poecharm import poecharm_environment
 
     monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path / "cache"))
+    monkeypatch.delenv("POE2BRAIN_POB2_DIR", raising=False)
     charm = tmp_path / "PoeCharm3.exe"
     charm.touch()
     old = tmp_path / "PathOfBuildingCommunity-PoE2"
