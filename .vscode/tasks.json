@@ -1,0 +1,140 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "流放工坊 · 初始化开发环境",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/scripts/setup_workshop_dev.ps1"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "HTTPS_PROXY": "${config:http.proxy}",
+          "HTTP_PROXY": "${config:http.proxy}"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "流放工坊 · 运行开发版",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": [
+        "-m",
+        "poe2brain.desktop"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUTF8": "1",
+          "POE2BRAIN_POB2_DIR": "${workspaceFolder}/.workshop-dev/ExileWorkshop/runtime/pob2"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "流放工坊 · 运行离线测试",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": [
+        "-m",
+        "pytest",
+        "-q",
+        "-k",
+        "not test_live_"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUTF8": "1",
+          "POE2BRAIN_POB2_DIR": "${workspaceFolder}/.workshop-dev/ExileWorkshop/runtime/pob2"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "流放工坊 · 仅本地打包",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": [
+        "${workspaceFolder}/scripts/workshop_release.py",
+        "--repo",
+        "GameZhou/POETool",
+        "--refresh-installers"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "HTTPS_PROXY": "${config:http.proxy}",
+          "HTTP_PROXY": "${config:http.proxy}"
+        }
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "流放工坊 · 登录 GitHub 发布账号",
+      "type": "process",
+      "command": "${env:LOCALAPPDATA}/ExileWorkshop/tools/gh.exe",
+      "args": [
+        "auth",
+        "login",
+        "--hostname",
+        "github.com",
+        "--git-protocol",
+        "https",
+        "--web"
+      ],
+      "options": {
+        "env": {
+          "HTTPS_PROXY": "${config:http.proxy}",
+          "HTTP_PROXY": "${config:http.proxy}"
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "label": "流放工坊 · 发布工具更新",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": [
+        "${workspaceFolder}/scripts/workshop_release.py",
+        "--repo",
+        "GameZhou/POETool",
+        "--publish",
+        "--notes",
+        "${input:releaseNotes}"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}",
+        "env": {
+          "PYTHONUTF8": "1",
+          "PATH": "${env:LOCALAPPDATA}/ExileWorkshop/tools;${env:PATH}",
+          "HTTPS_PROXY": "${config:http.proxy}",
+          "HTTP_PROXY": "${config:http.proxy}"
+        }
+      },
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    }
+  ],
+  "inputs": [
+    {
+      "id": "releaseNotes",
+      "type": "promptString",
+      "description": "朋友会在更新窗口看到的本版改动"
+    }
+  ]
+}
