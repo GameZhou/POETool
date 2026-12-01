@@ -1,16 +1,14 @@
 # 流放工坊
 
-适用于 Windows 64 位的《流放之路 2》角色分析与装备制作工具。便携包内含 Python、PoB 2、示例角色和中文新手教程。
+适用于 Windows 64 位的《流放之路 2》角色分析与装备制作工具。便携包内含 Python、PoB 2、示例角色和内置中文指南。
 
-## 第一次使用
+## 下载与启动
 
-[下载 Windows 完整包](https://github.com/GameZhou/POETool/releases/download/workshop-20261201163644/workshop-windows.zip)。右键 ZIP 选择「全部解压缩」，进入 ExileWorkshop 文件夹，双击「启动流放工坊.cmd」。打开「先读我-使用教程.html」可查看带示例的使用步骤。
+[下载 Windows 64 位完整包](https://github.com/GameZhou/POETool/releases/download/workshop-20261201170212/workshop-windows.zip)。右键 ZIP 选择「全部解压缩」，进入 ExileWorkshop 文件夹，双击「启动流放工坊.cmd」。
 
-## 已经装过旧版
+第一次打开会显示工坊指南。点「進入工坊」可以先使用工具；点「下次開啟時跳過說明」会记住选择。以后也可以从左侧「工坊指南」再看。
 
-[下载一次性升级包](https://github.com/GameZhou/POETool/releases/download/workshop-20261201163644/workshop-upgrade.zip)。关闭工坊，把 ZIP 内的全部内容解压到原来的 ExileWorkshop 文件夹，和「启动流放工坊.cmd」放在同一层，允许合并后再打开工坊。
-
-以后从左侧「程式更新」查看发布说明和下载大小，点击按钮更新并重启。角色分析里的「更新」用于重新计算当前角色。[查看最近一次发布](https://github.com/GameZhou/POETool/releases/latest)。
+已经有「程式更新」的用户可直接在工坊里点「立即更新並重啟」。[查看最新发布说明](https://github.com/GameZhou/POETool/releases/latest)。
 
 ## 许可与署名
 
