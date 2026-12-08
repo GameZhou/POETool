@@ -5,7 +5,7 @@ import math
 
 from poe2brain.desktop_character import DAMAGE_TYPES, SCENARIOS
 from poe2brain.knowledge.tw_names import keyword_text, tw_name
-from poe2brain.knowledge.tw_passives import display_term, passive_text
+from poe2brain.knowledge.tw_passives import display_term, mark_untranslated, passive_text
 
 LABELS = {
     "patch": "游戏数据版本",
@@ -174,7 +174,7 @@ def _slot_name(key):
 def _affix(text):
     from poe2brain.knowledge.tw_affixes import rolled_affix
 
-    return rolled_affix(text)
+    return mark_untranslated(rolled_affix(text))
 
 
 def _character_equipment(report):
@@ -182,7 +182,7 @@ def _character_equipment(report):
     if not items:
         yield "body", "PoB2 暂未返回可显示的装备。"
         return
-    yield "heading", f"当前裝備配置 · {len(items)} 件"
+    yield "heading", f"目前裝備配置 · {len(items)} 件"
     suggestions = report.get("suggestions") or {}
     upgrades = {r["slot"]: r for r in suggestions.get("affixes", [])}
     kinds = {
@@ -238,6 +238,93 @@ def _number(value, suffix=""):
     if value == float("inf"):
         return "∞"
     return f"{value:,.2f}".rstrip("0").rstrip(".") + suffix
+
+
+def slot_dps_metric(data):
+    groups = (data.get("skills") or {}).get("socketGroups", ())
+    if data.get("full_dps") or any(g.get("enabled") and g.get("includeInFullDPS") for g in groups):
+        return "完整 DPS", "full_dps"
+    return (
+        ("主技能綜合 DPS", "combined_dps") if "combined_dps" in data else ("命中 DPS", "total_dps")
+    )
+
+
+def _slot_sections(data, view):
+    from poe2brain.desktop_tree import geometry
+
+    groups = data["skills"]["socketGroups"]
+    tree = data["tree"]
+    ids = tree["allocatedNodeIds"]
+    if view == "裝備":
+        yield from _character_equipment(data)
+        return
+    if view == "技能":
+        main = data["skills"]["mainSocketGroup"]
+        for group in sorted(groups, key=lambda g: (g["index"] != main, g["index"])):
+            name = group.get("mainActiveSkillName") or group.get("label") or ""
+            state = " · 主技能" if group["index"] == main else ""
+            if not group["enabled"]:
+                state += " · 停用"
+            yield "title", f"第 {group['index']} 組　{term(name)}{state}"
+            for g in group["gems"]:
+                kind = "輔助" if g["isSupport"] else "技能"
+                yield (
+                    "body",
+                    (
+                        f"{kind}　{term(g['name'])}　等級 {g['level']}　品質 {g['quality']}%"
+                        + ("" if g["enabled"] else " · 停用")
+                    ),
+                )
+        return
+    if view == "天賦":
+        version = tree["treeVersion"]
+        yield "heading", f"已配置 {len(ids)} 個節點 · 天賦樹 {version.replace('_', '.')}"
+        try:
+            nodes = geometry(version)[0]
+        except (ValueError, OSError):
+            nodes = {}
+            yield "body", "本機缺少此版本圖資，以下列出存檔內的節點 ID。"
+        for nid in ids:
+            node = nodes.get(nid, {})
+            name, effects = passive_text(version, nid, node.get("name", ""), node.get("stats", ()))
+            yield "title", f"{name}　#{nid}"
+            if effects:
+                yield "body", "　".join(effects)
+        return
+    role = term(data.get("ascendancy_name") or data.get("class_name"))
+    yield "heading", f"Lv. {data['level']}　{role}　·　{term(data.get('main_skill'))}"
+    yield (
+        "body",
+        (
+            f"槽位 {data['slot']}　·　{len(groups)} 組技能　"
+            f"·　{len(data['items'])} 件裝備　·　{len(ids)} 個天賦節點"
+        ),
+    )
+    yield "title", "傷害"
+    label, key = slot_dps_metric(data)
+    yield "body", f"{label}　{_number(data.get(key))}"
+    yield "body", f"命中 DPS　{_number(data.get('total_dps'))}"
+    if key != "full_dps":
+        yield "body", "此構築未勾選計入完整 DPS 的技能組。"
+    yield "title", "防禦與資源"
+    for label, key in (
+        ("有效生命", "total_ehp"),
+        ("生命", "life"),
+        ("能量護盾", "energy_shield"),
+        ("閃避值", "evasion"),
+        ("護甲", "armour"),
+        ("魔力", "mana"),
+        ("可用精魂", "spirit_unreserved"),
+    ):
+        yield "body", f"{label}　{_number(data.get(key))}"
+    yield "title", "抗性"
+    for label, key in (
+        ("火焰", "fire_resist"),
+        ("冰冷", "cold_resist"),
+        ("閃電", "lightning_resist"),
+        ("混沌", "chaos_resist"),
+    ):
+        yield "body", f"{label}　{_number(data.get(key), '%')}"
 
 
 def _hit_parts(scenario):
@@ -1183,6 +1270,9 @@ def sections(command, data, view=None):
             )
         return
     if command in ("pob load", "pob stats"):
+        if "tree" in data and "skills" in data:
+            yield from _slot_sections(data, view)
+            return
         yield (
             "heading",
             f"Lv. {data['level']}   {term(data.get('ascendancy_name') or data['class_name'])}",

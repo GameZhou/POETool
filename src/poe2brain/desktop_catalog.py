@@ -56,14 +56,19 @@ CATALOG = {
             "选择 XML 或 .build 文件，也可以粘贴 PoB2 分享码或链接。导入会更新所选槽位。",
             (Field("构筑来源", kind="build"), SLOT),
         ),
-        Action("查看构筑槽位", "pob stats", "查看已导入对比槽位的角色面板。", (SLOT,)),
+        Action(
+            "查看构筑槽位",
+            "pob stats",
+            "查看已匯入構築的面板、技能、裝備及天賦。",
+            (Field("構築槽位", "--slot", kind="saved_slot"),),
+        ),
         Action(
             "对比两个构筑",
             "pob compare",
-            "先将两份构筑导入不同槽位，再比较伤害、装备与洗点花费。",
+            "左右各選一份已匯入的構築，也可直接選擇本機存檔。",
             (
-                Field("目前構築（左）", "--slot-a", "main"),
-                Field("參考構築（右）", "--slot-b", "ref"),
+                Field("目前構築（左）", "--slot-a", kind="compare_build"),
+                Field("參考構築（右）", "--slot-b", kind="compare_build"),
             ),
         ),
     ),

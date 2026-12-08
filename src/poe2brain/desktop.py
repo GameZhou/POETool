@@ -38,7 +38,8 @@ from poe2brain.desktop_character import (
 from poe2brain.desktop_first_run import load_skip_workshop_guide, save_skip_workshop_guide
 from poe2brain.desktop_picker import ask_path
 from poe2brain.desktop_poecharm import invoke_poecharm_start, is_poecharm, poecharm_environment
-from poe2brain.desktop_results import equipped_label, equipped_sections, sections
+from poe2brain.desktop_results import equipped_label, equipped_sections, sections, slot_dps_metric
+from poe2brain.desktop_slots import comparison_files, comparison_pair, new_slot, saved_slots
 
 NAV, NAV_HI, GOLD = "#14181c", "#222a31", "#e7b86a"
 PAPER, WHITE, INK, MUTED, RULE = "#0f1317", "#171d23", "#e7edf3", "#95a2ae", "#2b3540"
@@ -103,6 +104,7 @@ class Workshop(tk.Tk):
         self.last_data = None
         self.inputs = []
         self.drafts = {}
+        self.last_imported_slot = ""
         self.craft_form = None
         self.craft_draft = {}
         self.character_prefs = character_settings()
@@ -276,6 +278,11 @@ class Workshop(tk.Tk):
         self.report_divider.pack(fill="x")
         self.report_tabs = tk.Frame(panel, bg=WHITE, padx=6, pady=3)
         self.report_view = tk.StringVar(value="总览")
+        self.slot_tabs = tk.Frame(panel, bg=WHITE, padx=6, pady=3)
+        for tab in ("總覽", "技能", "裝備", "天賦"):
+            self.report_choice(self.slot_tabs, tab, tab, self.report_view, self.show_data)
+        button(self.slot_tabs, "對比此構築…", self.compare_imported).pack(side="right")
+        button(self.slot_tabs, "匯入另一份", self.import_another).pack(side="right", padx=4)
         self.equipment_row = tk.Frame(panel, bg=WHITE, padx=13)
         label(self.equipment_row, "选择装备", bg=WHITE).pack(side="left")
         self.equipment_box = ttk.Combobox(self.equipment_row, state="readonly", width=32)
@@ -400,6 +407,7 @@ class Workshop(tk.Tk):
         )
         self.hint.config(text=self.action.hint)
         character = self.action.command == "pob audit"
+        self.slot_tabs.pack_forget()
         self.report_tabs.pack_forget()
         self.report_view.set("总览")
         self.section_var.set("总览")
@@ -423,6 +431,32 @@ class Workshop(tk.Tk):
             if values is not None
             else self.drafts.get(self.action.command, [f.default for f in self.action.fields])
         )
+        slot_choices = ()
+        if self.action.command == "pob load" and values is None and "pob load" not in self.drafts:
+            saved = ["", new_slot(saved_slots())]
+        if self.action.command in ("pob stats", "pob compare"):
+            slots = saved_slots()
+            slot_choices = list(slots)
+            if self.action.command == "pob stats" and values is None:
+                saved = [
+                    next(
+                        (
+                            s
+                            for s in (*saved, self.last_imported_slot, "main", *slots)
+                            if s in slots
+                        ),
+                        "",
+                    )
+                ]
+            elif self.action.command == "pob compare":
+                character_file = self.character_prefs.get("file", "")
+                draft = self.drafts.get("pob audit", [""])[0]
+                if draft and (path := source_path(draft)) and path.is_file():
+                    character_file = str(path)
+                if character_file and Path(character_file).is_file():
+                    slot_choices.append(character_file)
+                saved = comparison_pair(slots, character_file, previous=saved)
+                self.go.config(text="對比")
         if self.action.command in ("craft plan", "craft odds"):
             from poe2brain.desktop_crafting import CraftForm
 
@@ -458,14 +492,16 @@ class Workshop(tk.Tk):
                 self.inputs.append(lambda e=entry: e.get("1.0", "end-1c"))
                 continue
             var = tk.StringVar(value=value)
-            if field.kind == "choice":
+            if field.kind in ("compare_build", "saved_slot"):
+                entry = ttk.Combobox(row, textvariable=var, values=slot_choices, state="readonly")
+            elif field.kind == "choice":
                 entry = ttk.Combobox(row, textvariable=var, values=field.choices, state="readonly")
             else:
                 entry = ttk.Entry(row, textvariable=var, font=(FONT, 11))
                 entry.bind("<Return>", lambda _: self.run())
             entry.pack(side="left", fill="x", expand=True, ipady=4)
             self.inputs.append(var.get)
-            if field.kind in ("build", "filter", "save_filter"):
+            if field.kind in ("build", "compare_build", "filter", "save_filter"):
                 button(row, "浏览…", lambda k=field.kind, v=var: self.browse(k, v)).pack(
                     side="left", padx=(8, 0)
                 )
@@ -484,7 +520,12 @@ class Workshop(tk.Tk):
                 self.write([("body", "尚無已儲存的報告。請選擇角色或填入分享碼，再點擊「更新」。")])
         else:
             self.last_data = None
-            self.write([("body", "运行后在这里查看结果。")])
+            hint = (
+                "左右各選一份構築，再點「對比」。"
+                if self.action.command == "pob compare"
+                else "运行后在这里查看结果。"
+            )
+            self.write([("body", hint)])
 
     def craft_changed(self):
         if self.last_data is not None:
@@ -711,7 +752,11 @@ class Workshop(tk.Tk):
             self.status.config(text="在 PoB2 中保存后，展开存档列表选择角色。")
 
     def browse(self, kind, var):
-        types = [("PoB2 构筑", "*.xml *.build")] if kind == "build" else [("过滤器", "*.filter")]
+        types = (
+            [("PoB2 构筑", "*.xml *.build")]
+            if kind in ("build", "compare_build")
+            else [("过滤器", "*.filter")]
+        )
         if kind == "save_filter":
             path = ask_path(
                 mode="save",
@@ -731,6 +776,29 @@ class Workshop(tk.Tk):
             self.status.config(text="未找到随源码提供的示例文件。")
             return
         self.select_action([str(sample), "demo"])
+
+    def compare_imported(self):
+        slot = Path(self.last_data["snapshot_path"]).stem
+        pair = comparison_pair(
+            saved_slots(),
+            self.character_prefs.get("file", ""),
+            slot,
+            self.drafts.get("pob compare", ()),
+        )
+        index = next(
+            i for i, action in enumerate(CATALOG[self.group]) if action.command == "pob compare"
+        )
+        self.selector.current(index)
+        self.select_action(pair)
+        if all(self.inputs[i]() for i in (0, 1)):
+            self.run()
+
+    def import_another(self):
+        index = next(
+            i for i, action in enumerate(CATALOG[self.group]) if action.command == "pob load"
+        )
+        self.selector.current(index)
+        self.select_action(["", new_slot(saved_slots())])
 
     def write(self, lines):
         self.update_metrics()
@@ -834,7 +902,7 @@ class Workshop(tk.Tk):
                 ("能量護盾", "EnergyShield"),
             )
         elif self.action.command in ("pob load", "pob stats"):
-            keys = (("完整每秒傷害", "full_dps"), ("有效生命", "total_ehp"), ("生命", "life"))
+            keys = (slot_dps_metric(source), ("有效生命", "total_ehp"), ("生命", "life"))
         else:
             return
         for i, (name, key) in enumerate(keys):
@@ -944,14 +1012,23 @@ class Workshop(tk.Tk):
                     original = None
                     if self.action.command == "pob compare":
                         current, reference = self.last_data["trees"]
-                        args = (
-                            current,
+                        names = self.last_data.get("tree_captions") or (
                             self.last_data["slot_a"],
-                            reference,
                             self.last_data["slot_b"],
                         )
+                        args = (
+                            current,
+                            names[0],
+                            reference,
+                            names[1],
+                        )
                         original = sections(
-                            "pob compare", {k: v for k, v in self.last_data.items() if k != "trees"}
+                            "pob compare",
+                            {
+                                k: v
+                                for k, v in self.last_data.items()
+                                if k not in ("trees", "tree_captions")
+                            },
                         )
                     else:
                         code = (self.last_data.get("skill_analysis") or {}).get(
@@ -1121,11 +1198,17 @@ class Workshop(tk.Tk):
             elif self.craft_form:
                 args = {"craft": self.craft_form.payload()}
             else:
+                if self.action.command == "pob compare":
+                    comparison_files(values)
                 args = self.action.arguments(values)
             if import_for_edit:
                 args = {"import_character_source": values[0].strip()}
             elif self.action.command == "pob compare":
                 args = {"compare_slots": values}
+            elif self.action.command == "pob load":
+                args = {"inspect_slot": values[1].strip(), "source": values[0].strip()}
+            elif self.action.command == "pob stats":
+                args = {"inspect_slot": values[0].strip()}
             elif self.action.command == "pob audit":
                 source = values[0].strip()
                 path = source_path(source)
@@ -1160,6 +1243,7 @@ class Workshop(tk.Tk):
                 self.write([("error", str(exc))])
             return
         self.process = proc
+        self.slot_tabs.pack_forget()
         self.close_drawer()
         self.clear_panels()
         if self.craft_form:
@@ -1345,8 +1429,19 @@ class Workshop(tk.Tk):
             self.last_data = result
             self.status.config(text="运行失败" if "error" in self.last_data else "已完成")
 
-        if self.action.command == "pob load" and "slot" in self.last_data:
-            self.drafts["pob stats"] = [self.last_data["slot"]]
+        if self.action.command in ("pob load", "pob stats") and "snapshot_path" in result:
+            slot = Path(result["snapshot_path"]).stem
+            if self.action.command == "pob load":
+                self.last_imported_slot = slot
+                self.drafts["pob stats"] = [slot]
+                self.drafts["pob compare"] = comparison_pair(
+                    saved_slots(),
+                    self.character_prefs.get("file", ""),
+                    slot,
+                    self.drafts.get("pob compare", ()),
+                )
+            self.report_view.set("總覽")
+            self.slot_tabs.pack(fill="x", before=self.report_divider)
         if self.craft_form and self.last_data.get("market", {}).get("leagues"):
             self.craft_form.league_box.config(values=("自动", *self.last_data["market"]["leagues"]))
         self.show_data()
@@ -1444,18 +1539,14 @@ class Workshop(tk.Tk):
 def main():
     if sys.argv[1:] == ["--worker"]:
         args = json.load(sys.stdin)
-        if isinstance(args, dict) and "compare_slots" in args:
-            from poe2brain.desktop_tree import active_tree
-            from poe2brain.mcp_server import execute_pob_compare, get_build_service
+        if isinstance(args, dict) and ("compare_slots" in args or "inspect_slot" in args):
+            from poe2brain.desktop_slots import compare_builds, inspect_slot
 
             try:
-                a, b = args["compare_slots"]
-                result = execute_pob_compare(slot_a=a, slot_b=b)
-                service = get_build_service()
-                # The engine's calculated node list also includes item-granted sockets.
-                result["trees"] = [
-                    active_tree(service.export_build(slot=slot, fmt="xml")) for slot in (a, b)
-                ]
+                if "compare_slots" in args:
+                    result = compare_builds(args["compare_slots"])
+                else:
+                    result = inspect_slot(args["inspect_slot"], args.get("source"))
             except Exception as exc:
                 result = {"error": str(exc)}
             print(json.dumps(result))
