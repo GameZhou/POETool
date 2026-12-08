@@ -102,8 +102,8 @@ def _fix_spirit(service, snapshot, rows):
     if not best:
         rows.append(
             Upgrade(
-                f"调整持续技能组合 · 当前缺 {abs(stats['SpiritUnreserved']):g} 点精魂",
-                "当前启用的技能组无法同时维持。请在中文 PoB2 调整保留组，再保存计算。",
+                f"調整持續技能組合 · 目前缺 {abs(stats['SpiritUnreserved']):g} 點精魂",
+                "目前啟用的技能組無法同時維持。請調整精魂保留後重新計算。",
                 1e9,
                 0,
                 "配置",
@@ -120,17 +120,17 @@ def _fix_spirit(service, snapshot, rows):
     updated = service.bridge.call("get_character_snapshot", {"slot": "main"})
     after = updated["stats"]
     if after["SpiritUnreserved"] < 0:
-        raise ValueError("调整后的 PoB2 技能组仍有精魂缺口，请核对存档。")
+        raise ValueError("調整後的 PoB2 技能組仍有精魂缺口，請核對存檔。")
     group = next(g for g in groups if g["index"] == idx)
     names = "、".join(
         tw_name(g["name"]) for g in group["gems"] if g["enabled"] and not g["isSupport"]
     )
     rows.append(
         Upgrade(
-            f"停用技能组 · {names}",
+            f"停用技能組 · 第 {idx} 組 {names}",
             f"精魂 {stats['SpiritUnreserved']:+g} → {after['SpiritUnreserved']:+g}，"
             f"主技能 DPS {stats['CombinedDPS']:,.0f} → {after['CombinedDPS']:,.0f}。"
-            "后续候选已按此状态重算。",
+            "後續候選已按此狀態重算。",
             1e9,
             0,
             "配置",
@@ -146,20 +146,25 @@ COVERAGE = re.compile(
 )
 
 
+def uses_ailments(groups):
+    return any(
+        g["name"].startswith(("Herald of Ice", "Herald of Thunder", "Ice Bite", "Cast on Ailment"))
+        for sg in groups
+        if sg["enabled"]
+        for g in sg["gems"]
+        if g["enabled"]
+    )
+
+
 def _supports(service, snapshot, mapping, rows):
     stats = snapshot["stats"]
     idx = snapshot["skills"]["mainSocketGroup"]
     if not idx:
         return
-    group = next(g for g in snapshot["skills"]["socketGroups"] if g["index"] == idx)
+    groups = snapshot["skills"]["socketGroups"]
+    group = next(g for g in groups if g["index"] == idx)
     support = [g for g in group["gems"] if g["isSupport"]]
-    needs_ailments = any(
-        g["name"].startswith(("Herald of Ice", "Herald of Thunder", "Ice Bite", "Cast on Ailment"))
-        for sg in snapshot["skills"]["socketGroups"]
-        if sg["enabled"]
-        for g in sg["gems"]
-        if g["enabled"]
-    )
+    needs_ailments = uses_ailments(groups)
     keep = mapping and any(COVERAGE.search(g["name"]) for g in support)
     slots = (
         [i for i, g in enumerate(support, 1) if not COVERAGE.search(g["name"])]
@@ -362,7 +367,7 @@ def priorities(report, mode, points=0):
                     notes.append(f"{label}暂未完成比较：{str(exc)[:140]}")
     picked = independent_options(rows, 0, points, limit=15)
     has_spirit_prereq = bool(
-        picked and picked[0].group == "配置" and picked[0].title.startswith("停用技能组 ·")
+        picked and picked[0].group == "配置" and picked[0].title.startswith("停用技能組 ·")
     )
     lines = [
         ("heading", f"{mode} · 下一步可选提升（显示 {len(picked)} / 15 项）"),

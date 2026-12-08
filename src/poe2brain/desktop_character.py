@@ -121,13 +121,17 @@ def _affix_names(affixes):
 
 def _additional_details(service, report):
     from poe2brain.desktop_skill_data import make_analysis
+    from poe2brain.desktop_tree import active_tree
     from poe2brain.knowledge.tw_names import tw_name
+    from poe2brain.knowledge.tw_passives import ensure_tree_terms
 
     bridge = service.bridge
     configured = bridge.call(
         "get_character_snapshot", {"slot": "main", "includeItems": True, "compareSkills": True}
     )
     report["items"] = configured.get("items") or []
+    report["tree_version"] = active_tree(service.export_build(fmt="xml"))["treeVersion"]
+    ensure_tree_terms(report["tree_version"])
     report["skills"] = configured["skills"]
     report["scenarios"] = {"configured": _scenario(configured)}
     identity = report.get("identity") or {}
@@ -376,8 +380,36 @@ def find_launcher(directory="", preferred=""):
         for folder in roots:
             if (folder / "PoeCharm3.exe").is_file():
                 return (folder / "PoeCharm3.exe").resolve()
+        for folder in roots:
+            for name in ("Path of Building-PoE2.exe", "Path of Building (PoE2).exe"):
+                if (folder / name).is_file():
+                    return (folder / name).resolve()
     roots.extend(sorted((get_cache_dir() / "poecharm").glob("official-*"), reverse=True))
     roots.extend(sorted((Path.home() / "Downloads").glob("PoeCharm3*"), reverse=True))
+    # Portable installs often sit alongside other PoE tools on a data drive.
+    if os.name == "nt":
+        import string
+
+        for drive in string.ascii_uppercase:
+            folder = Path(f"{drive}:/POETools")
+            if folder.is_dir():
+                roots.extend(folder.glob("PoeCharm*"))
+
+    def latest_tree(root):
+        versions = (
+            tree.name
+            for folder in ("PoE2", "PathOfBuildingCommunity-PoE2")
+            for tree in (root / folder / "TreeData").glob("*")
+            if tree.is_dir()
+        )
+        return max(
+            (tuple(map(int, v.split("_"))) for v in versions if re.fullmatch(r"\d+_\d+", v)),
+            default=(),
+        )
+
+    portable = [root for root in roots if (root / "PoeCharm3.exe").is_file()]
+    if portable:
+        return (max(portable, key=latest_tree) / "PoeCharm3.exe").resolve()
     for key in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA", "ProgramW6432"):
         if location := os.environ.get(key):
             for product in ("Path of Building (PoE2)", "Path of Building Community (PoE2)"):

@@ -431,9 +431,13 @@ class SkillAnalysisPage(tk.Frame):
         f.rowconfigure(3, weight=1)
         f.columnconfigure(0, weight=1)
 
-        tk.Label(f, text="提升項目", bg=self.BG, fg=self.FG_SUB, font=self.font_small).grid(
-            row=0, column=0, sticky="w", pady=(0, 4)
-        )
+        tk.Label(
+            f,
+            text="可執行替換 · 各自與目前構築比較",
+            bg=self.BG,
+            fg=self.FG_SUB,
+            font=self.font_small,
+        ).grid(row=0, column=0, sticky="w", pady=(0, 4))
         self.up_tree = self._create_upgrade_table(f, row=1)
 
         tk.Label(f, text="移除項目", bg=self.BG, fg=self.FG_SUB, font=self.font_small).grid(
@@ -444,6 +448,10 @@ class SkillAnalysisPage(tk.Frame):
             f, bg=self.BG, fg=self.FG, font=self.font_small, anchor="w", justify="left"
         )
         self.change_detail.grid(row=4, column=0, sticky="ew")
+        self.route_order = tk.Label(
+            f, bg=self.BG, fg=self.FG_SUB, font=self.font_small, anchor="w", justify="left"
+        )
+        self.route_order.grid(row=5, column=0, sticky="ew", pady=(4, 0))
         self.up_tree.bind("<<TreeviewSelect>>", self._show_change_detail)
         self.rm_tree.bind("<<TreeviewSelect>>", self._show_change_detail)
         return f
@@ -717,6 +725,13 @@ class SkillAnalysisPage(tk.Frame):
         self._apply_source_filters()
 
         self._fill_upgrade_tree(self.up_tree, detail.get("upgrades") or [])
+        summary = [f"{n}. {title}" for n, title in enumerate(detail.get("order") or [], 1)]
+        summary = ["按改動難度建議的順序", *summary] if summary else []
+        if detail.get("reference"):
+            summary.append(detail["reference"])
+        self.route_order.configure(
+            text="\n".join(summary), wraplength=max(350, self.winfo_width() - 160)
+        )
         self._fill_upgrade_tree(self.rm_tree, detail.get("removals") or [])
 
         notes = detail.get("notes") or "未返回獨立輸出"
@@ -896,6 +911,7 @@ class SkillAnalysisPage(tk.Frame):
 
     def _clear_detail_views(self, show_error=False):
         self.change_detail.config(text="")
+        self.route_order.config(text="")
         self._render_metrics([])
         self._fill_pair_tree(self.eq_tree, [])
         self._fill_pair_tree(self.factor_tree, [])

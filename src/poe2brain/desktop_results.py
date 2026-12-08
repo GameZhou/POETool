@@ -5,6 +5,7 @@ import math
 
 from poe2brain.desktop_character import DAMAGE_TYPES, SCENARIOS
 from poe2brain.knowledge.tw_names import keyword_text, tw_name
+from poe2brain.knowledge.tw_passives import display_term, passive_text
 
 LABELS = {
     "patch": "游戏数据版本",
@@ -116,7 +117,7 @@ NAME_FIELDS = {
 
 
 def term(value):
-    return tw_name(value) if isinstance(value, str) else display(value)
+    return display_term(value) if isinstance(value, str) else display(value)
 
 
 def class_label(value):
@@ -515,12 +516,20 @@ def _character_upgrades(report):
     for metric, target in (("FullDPS", "输出 DPS"), ("TotalEHP", "有效生命")):
         rows = suggestions.get("passives", {}).get(metric, [])
         for row in rows:
+            name, effects = passive_text(
+                report.get("tree_version", "0_5"),
+                row.get("node_id"),
+                row["name"],
+                row.get("stats") or (),
+            )
             yield (
                 "body",
-                f"{target} · {term(row['name'])}    {row['path_dist']} 点（含过路点）"
+                f"{target} · {name}    {row['path_dist']} 點（含過路點）"
                 f"    整条路径 +{row['full_path_pct']:.1f}%"
                 f"    平均每点 +{row['per_point_pct']:.1f}%",
             )
+            if effects:
+                yield "body", "　".join(effects)
         if not rows:
             yield "body", f"{target} · 本次没有可展示的正收益路径。"
     errors = report.get("detail_errors") or {}

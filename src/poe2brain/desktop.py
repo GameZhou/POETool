@@ -9,7 +9,9 @@ import queue
 import subprocess
 import sys
 import threading
+import time
 import tkinter as tk
+import uuid
 import webbrowser
 import xml.etree.ElementTree as ET
 from concurrent.futures import Future
@@ -110,6 +112,7 @@ class Workshop(tk.Tk):
         )
         self.analysis_history = {}
         self.priority_window = None
+        self.tree_page = None
         self.skill_page = None
         self.audit_snapshot = load_character_report()
         self.last_complete_audit = (self.audit_snapshot or {}).get("report")
@@ -124,7 +127,8 @@ class Workshop(tk.Tk):
         self.action = None
         if last.get("file") and last.get("revision"):
             self.analysis_history[Path(last["file"])] = (
-                last["revision"], last["audit"]["sustainable_pinnacle_stats"],
+                last["revision"],
+                last["audit"]["sustainable_pinnacle_stats"],
                 last.get("previous_stats"),
             )
         self.protocol("WM_DELETE_WINDOW", self.close)
@@ -288,9 +292,13 @@ class Workshop(tk.Tk):
         self.section_options = {
             "总览": ("總覽", ()),
             "主力输出": ("技能", ()),
+            "天賦樹": ("天賦樹", ()),
             "实战与承伤": ("生存", ()),
             "装备与词缀": ("裝備", (("装备与词缀", "裝備清單"), ("当前装备提升", "製作提升"))),
-            "提升方案": ("提升", (("提升方案", "提升方向"), ("提升排序", "提升排序"))),
+            "提升方案": (
+                "提升",
+                (("實際替換", "實際替換"), ("提升方案", "提升方向"), ("提升排序", "提升排序")),
+            ),
         }
         sections = tk.Frame(self.report_tabs, bg=WHITE)
         sections.pack(fill="x")
@@ -610,27 +618,60 @@ class Workshop(tk.Tk):
                         return
                 cmd = editor_command(self.launcher, None)
             chinese = is_poecharm(self.launcher)
-            opts = {"env": poecharm_environment(path)} if path and chinese else {}
+            receipt = (
+                Path(cmd[0]).parent / f".opened-{uuid.uuid4().hex}" if path and chinese else None
+            )
+            self.open_receipt = receipt
+            opts = {"env": poecharm_environment(path, receipt)} if receipt else {}
             editor = subprocess.Popen(cmd, cwd=Path(cmd[0]).parent, **opts)
             if path:
-                self.connection_label.config(text=f"联动存档：{path.name}")
+                self.connection_label.config(
+                    text=f"正在開啟 {path.name}" if chinese else f"联动存档：{path.name}"
+                )
             if chinese:
                 try:
                     helper = invoke_poecharm_start(editor.pid)
                 except OSError:
-                    self.connection_label.config(text="请在 PoeCharm 的流放之路2一栏点「启动」")
+                    self.connection_label.config(
+                        text="無法啟動 PoeCharm 聯動程序，請檢查編輯器路徑。"
+                    )
                 else:
-                    self.after(300, self.check_charm_start, helper, path)
+                    self.after(
+                        300,
+                        self.check_charm_start,
+                        helper,
+                        path,
+                        receipt,
+                        time.monotonic() + 60,
+                        self.connection_label,
+                    )
         except (OSError, ValueError, ET.ParseError) as exc:
             self.status.config(text=str(exc))
 
-    def check_charm_start(self, helper, path):
-        if not self.connection_label.winfo_exists():
+    def check_charm_start(self, helper, path, receipt, deadline, label):
+        received = False
+        if receipt:
+            try:
+                received = (
+                    receipt.read_text(encoding="ascii") == path.resolve().as_posix().encode().hex()
+                )
+                if received:
+                    receipt.unlink(missing_ok=True)
+            except (OSError, UnicodeError):
+                pass
+        if not received and time.monotonic() < deadline and (receipt or helper.poll() is None):
+            self.after(300, self.check_charm_start, helper, path, receipt, deadline, label)
             return
-        if helper.poll() is None:
-            self.after(300, self.check_charm_start, helper, path)
-        elif helper.returncode and self.inputs and self.inputs[0]() == (str(path) if path else ""):
-            self.connection_label.config(text="请在 PoeCharm 的流放之路2一栏点「启动」")
+        if (
+            receipt == self.open_receipt
+            and label.winfo_exists()
+            and self.inputs
+            and self.inputs[0]() == (str(path) if path else "")
+        ):
+            if received:
+                label.config(text=f"已在中文 PoB2 載入 {path.name}")
+            elif receipt or helper.poll():
+                label.config(text="PoB2 未確認載入；請核對目前編輯器是否支援此存檔。")
 
     def pick_character(self):
         path = ask_path(
@@ -723,7 +764,8 @@ class Workshop(tk.Tk):
 
     def select_section(self):
         key = self.section_var.get()
-        self.report_view.set(key)
+        show_replacements = key == "提升方案" and (self.last_data or {}).get("skill_analysis")
+        self.report_view.set("實際替換" if show_replacements else key)
         self.subnav.pack_forget()
         for w in self.subnav.winfo_children():
             w.destroy()
@@ -841,15 +883,15 @@ class Workshop(tk.Tk):
         return inner
 
     def clear_panels(self):
-        for pane in (self.skill_page, self.priority_window):
+        for pane in (self.skill_page, self.priority_window, self.tree_page):
             if pane is not None:
                 pane.destroy()
-        self.skill_page = self.priority_window = None
+        self.skill_page = self.priority_window = self.tree_page = None
         self.text_body.pack(fill="both", expand=True)
 
     def show_data(self):
         self.close_drawer()
-        for pane in (self.skill_page, self.priority_window):
+        for pane in (self.skill_page, self.priority_window, self.tree_page):
             if pane is not None:
                 pane.pack_forget()
         self.text_body.pack(fill="both", expand=True)
@@ -870,7 +912,7 @@ class Workshop(tk.Tk):
             )
         elif (
             self.action.command == "pob audit"
-            and self.report_view.get() == "主力输出"
+            and self.report_view.get() in ("主力输出", "實際替換")
             and self.last_data.get("skill_analysis")
         ):
             from poe2brain.desktop_skill_view import SkillAnalysisPage
@@ -881,6 +923,8 @@ class Workshop(tk.Tk):
                     self.result_body, self.last_data["skill_analysis"], None
                 )
             self.skill_page.pack(fill="both", expand=True)
+            if self.report_view.get() == "實際替換":
+                self.skill_page._switch_tab("compare")
         elif self.action.command == "pob audit" and self.report_view.get() == "提升排序":
             from poe2brain.desktop_guidance import PriorityWindow
 
@@ -890,6 +934,35 @@ class Workshop(tk.Tk):
             self.priority_window.pack(fill="both", expand=True)
         elif self.action.command == "pob audit" and self.report_view.get() == "当前装备提升":
             self.show_equipped()
+        elif self.report_view.get() == "天賦樹" or (
+            self.action.command == "pob compare" and "trees" in self.last_data
+        ):
+            from poe2brain.desktop_tree import TreeComparison, active_tree
+
+            try:
+                if self.tree_page is None:
+                    original = None
+                    if self.action.command == "pob compare":
+                        current, reference = self.last_data["trees"]
+                        args = (
+                            current,
+                            self.last_data["slot_a"],
+                            reference,
+                            self.last_data["slot_b"],
+                        )
+                        original = sections(
+                            "pob compare", {k: v for k, v in self.last_data.items() if k != "trees"}
+                        )
+                    else:
+                        code = (self.last_data.get("skill_analysis") or {}).get(
+                            "code"
+                        ) or self.last_data.get("equipment_build_code")
+                        args = active_tree(code) if code else None, self.last_data.get("name", "")
+                    self.tree_page = TreeComparison(self.result_body, *args, original=original)
+                self.text_body.pack_forget()
+                self.tree_page.pack(fill="both", expand=True)
+            except (ValueError, OSError, ET.ParseError) as exc:
+                self.write([("error", str(exc))])
         else:
             self.write(sections(self.action.command, self.last_data, self.report_view.get()))
 
@@ -1051,6 +1124,8 @@ class Workshop(tk.Tk):
                 args = self.action.arguments(values)
             if import_for_edit:
                 args = {"import_character_source": values[0].strip()}
+            elif self.action.command == "pob compare":
+                args = {"compare_slots": values}
             elif self.action.command == "pob audit":
                 source = values[0].strip()
                 path = source_path(source)
@@ -1369,6 +1444,22 @@ class Workshop(tk.Tk):
 def main():
     if sys.argv[1:] == ["--worker"]:
         args = json.load(sys.stdin)
+        if isinstance(args, dict) and "compare_slots" in args:
+            from poe2brain.desktop_tree import active_tree
+            from poe2brain.mcp_server import execute_pob_compare, get_build_service
+
+            try:
+                a, b = args["compare_slots"]
+                result = execute_pob_compare(slot_a=a, slot_b=b)
+                service = get_build_service()
+                # The engine's calculated node list also includes item-granted sockets.
+                result["trees"] = [
+                    active_tree(service.export_build(slot=slot, fmt="xml")) for slot in (a, b)
+                ]
+            except Exception as exc:
+                result = {"error": str(exc)}
+            print(json.dumps(result))
+            return
         if isinstance(args, dict) and args.get("refresh_craft"):
             from poe2brain.knowledge.crafting_sources import sync
 

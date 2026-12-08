@@ -71,17 +71,30 @@ def prepare_poecharm(launcher, exe, src, manifest):
     return program
 
 
-def poecharm_environment(path):
+def poecharm_environment(path, receipt=None):
     # The Win32 Lua runtime reads ANSI environment variables. Hex preserves UTF-8 paths.
-    return {**os.environ, "WORKSHOP_POB2_FILE_HEX": path.resolve().as_posix().encode().hex()}
+    env = {**os.environ, "WORKSHOP_POB2_FILE_HEX": path.resolve().as_posix().encode().hex()}
+    if receipt:
+        env["WORKSHOP_POB2_RECEIPT_HEX"] = receipt.as_posix().encode().hex()
+    return env
 
 
 def invoke_poecharm_start(pid):
-    """Invoke the private profile's single PoE2 launch button without taking keyboard focus."""
-    script = Path(__file__).with_name("poecharm_start.ps1").read_text(encoding="utf-8")
+    """Invoke the private profile's single PoE2 launch button."""
+    script = Path(__file__).with_name("poecharm_start.ps1")
     powershell = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
     return subprocess.Popen(
-        [str(powershell), "-NoProfile", "-NonInteractive", "-Command", script],
-        env={**os.environ, "WORKSHOP_POECHARM_PID": str(pid)},
+        [
+            str(powershell),
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "& ([scriptblock]::Create([IO.File]::ReadAllText($env:WORKSHOP_POECHARM_SCRIPT)))",
+        ],
+        env={
+            **os.environ,
+            "WORKSHOP_POECHARM_PID": str(pid),
+            "WORKSHOP_POECHARM_SCRIPT": str(script),
+        },
         creationflags=subprocess.CREATE_NO_WINDOW,
     )

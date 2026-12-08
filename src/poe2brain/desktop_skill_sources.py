@@ -4,6 +4,7 @@
 import re
 
 from poe2brain.knowledge.tw_names import tw_name
+from poe2brain.knowledge.tw_passives import display_term, mark_untranslated, passive_text
 
 STAT_MAP = {
     "Damage": ("傷害", True),
@@ -234,18 +235,18 @@ def _item_display(item, parsed_title="", parsed_base="", parsed_slot=""):
     return category, title_zh
 
 
-def _passive_label(label):
+def _passive_label(label, version="0_5"):
     text = (label or "").strip()
     m = re.match(r"^(.*?)\s*\(#(\d+)\)\s*$", text)
     if not m:
         t = tw_name(text)
         if t == text:
             t = PASSIVE_NAMES.get(text, text)
-        return t
+        return mark_untranslated(t)
     name, node_id = m.group(1).strip(), m.group(2)
-    t = tw_name(name)
-    if t == name:
-        t = PASSIVE_NAMES.get(name, name)
+    t, _ = passive_text(version, node_id, name)
+    if "暫無翻譯" in t:
+        t = PASSIVE_NAMES.get(name, t)
     return f"{t}（#{node_id}）"
 
 
@@ -281,7 +282,7 @@ def _flags_text(flags):
     return "、".join(mapped)
 
 
-def source_rows(calcs, items, removals, support_names=()):
+def source_rows(calcs, items, removals, support_names=(), *, version="0_5"):
     rows = []
     seen = set()
 
@@ -324,12 +325,12 @@ def source_rows(calcs, items, removals, support_names=()):
                 local_name = "分岔暴擊的暴擊傷害加成"
             elif source_type == "Tree":
                 category = "天賦"
-                local_name = _passive_label(source_label)
+                local_name = _passive_label(source_label, version)
             elif source_type == "Item":
                 matched, t, b, s = _match_item(items or [], source_label)
                 category, local_name = _item_display(matched, t, b, s)
             elif source_type == "Skill":
-                local_skill = tw_name(source_label) if source_label else ""
+                local_skill = display_term(source_label) if source_label else ""
                 if (
                     local_skill in removal_names
                     or source_label in removal_names
@@ -365,7 +366,14 @@ def source_rows(calcs, items, removals, support_names=()):
 
             original_name = source_label or ""
 
-            row = [category, local_name, desc, value_text, tags, original_name]
+            row = [
+                category,
+                mark_untranslated(local_name),
+                mark_untranslated(desc),
+                value_text,
+                tags,
+                original_name,
+            ]
             key = tuple(row[:4] + [tuple(row[4]), row[5]])
             if key not in seen:
                 seen.add(key)
@@ -383,7 +391,7 @@ def source_rows(calcs, items, removals, support_names=()):
         except Exception:
             delta_text = str(delta)
 
-        local = tw_name(name) if name else "未知輔助"
+        local = display_term(name) if name else "未知輔助"
         row = ["輔助寶石", local, "移除輔助後差值", delta_text, ["輔助實測"], name]
         key = tuple(row[:4] + [tuple(row[4]), row[5]])
         if key not in seen:

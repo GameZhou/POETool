@@ -61,7 +61,10 @@ CATALOG = {
             "对比两个构筑",
             "pob compare",
             "先将两份构筑导入不同槽位，再比较伤害、装备与洗点花费。",
-            (Field("基准槽位", "--slot-a", "early"), Field("对比槽位", "--slot-b", "main")),
+            (
+                Field("目前構築（左）", "--slot-a", "main"),
+                Field("參考構築（右）", "--slot-b", "ref"),
+            ),
         ),
     ),
     "装备制作模拟": (

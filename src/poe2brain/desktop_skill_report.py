@@ -4,7 +4,8 @@
 import re
 
 from poe2brain.desktop_skill_sources import source_rows
-from poe2brain.knowledge.tw_names import tw_name
+from poe2brain.knowledge.tw_passives import display_term as tw_name
+from poe2brain.knowledge.tw_passives import mark_untranslated
 
 ELEMENTS = {
     "Physical": "物理",
@@ -66,7 +67,10 @@ def present_skill(payload):
                     match = re.fullmatch(r"(.*?) \((.*)\)", line)
                     if match:
                         equation.append(
-                            [FORMULA.get(match[2], match[2]), match[1].replace("x ", "× ")]
+                            [
+                                FORMULA.get(match[2]) or mark_untranslated(match[2]),
+                                match[1].replace("x ", "× "),
+                            ]
                         )
         if not equation:
             equation.extend(
@@ -126,9 +130,15 @@ def present_skill(payload):
         factors=factors,
         elements=elements,
         sources=source_rows(
-            calcs, payload.get("items", []), measured, payload.get("support_names", [])
+            calcs,
+            payload.get("items", []),
+            measured,
+            payload.get("support_names", []),
+            version=payload.get("version", "0_5"),
         ),
         upgrades=changes(payload.get("upgrades", [])),
+        order=payload.get("order", []),
+        reference=payload.get("reference", ""),
         removals=changes(
             [("停用 " + tw_name(name), b, a) for name, b, a in removed]
             + payload.get("group_changes", [])

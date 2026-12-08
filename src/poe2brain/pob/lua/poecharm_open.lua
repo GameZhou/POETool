@@ -14,4 +14,21 @@ if encoded and encoded:match("^%x+$") and #encoded % 2 == 0 then
             self.main:SetMode("BUILD", file, file:match("([^/]+)%.[xX][mM][lL]$"))
         end
     end
+    local receipt = os.getenv("WORKSHOP_POB2_RECEIPT_HEX")
+    if receipt and receipt:match("^%x+$") then
+        receipt = receipt:gsub("..", function(pair) return string.char(tonumber(pair, 16)) end)
+        local frame = launch.OnFrame
+        function launch:OnFrame(...)
+            frame(self, ...)
+            local current = self.main and self.main.modes and self.main.modes.BUILD
+            if self.main and self.main.mode == "BUILD" and current and current.dbFileName == file and current.calcsTab then
+                local out = io.open(receipt, "wb")
+                if out then
+                    out:write(encoded)
+                    out:close()
+                    self.OnFrame = frame
+                end
+            end
+        end
+    end
 end
