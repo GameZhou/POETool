@@ -903,6 +903,12 @@ local function extractItemsInfo(includeRaw, includeMods)
 				local armour = item.armourData or {}
 				entry.defences = jsonObj({ Armour = armour.Armour, Evasion = armour.Evasion,
 					EnergyShield = armour.EnergyShield })
+				local weapon = item.weaponData and item.weaponData[slotCtrl.slotNum or 1]
+				if weapon then
+					entry.weapon = jsonObj({ AttackRate = weapon.AttackRate, CritChance = weapon.CritChance,
+						PhysicalDPS = weapon.PhysicalDPS, ElementalDPS = weapon.ElementalDPS,
+						ChaosDPS = weapon.ChaosDPS, TotalDPS = weapon.TotalDPS })
+				end
 				entry.mods = {}
 				for _, category in ipairs({
 					{ "rune", item.runeModLines }, { "enchant", item.enchantModLines },

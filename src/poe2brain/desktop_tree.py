@@ -75,9 +75,12 @@ def _geometry(path):
 
 
 class TreeComparison(ttk.Frame):
-    def __init__(self, parent, left, left_name, right=None, right_name="", *, original=None):
+    def __init__(
+        self, parent, left, left_name, right=None, right_name="", *, original=None, on_compare=None
+    ):
         super().__init__(parent)
         self.specs, self.names = [left, right], [left_name, right_name]
+        self.paths = ["", ""]
         self.canvases, self.labels = [], []
         self.scale = 0
         self.center = (0, 0)
@@ -125,6 +128,10 @@ class TreeComparison(ttk.Frame):
         self.search.pack(side="left")
         self.search.bind("<Return>", lambda _: self.find_node())
         ttk.Button(tools, text="查節點 ID", command=self.find_node).pack(side="left")
+        self.full_compare = None
+        if on_compare:
+            self.full_compare = ttk.Button(tools, text="完整構築對比", command=on_compare)
+            self.full_compare.pack(side="right")
         if original is not None:
             from tkinter.scrolledtext import ScrolledText
 
@@ -186,6 +193,7 @@ class TreeComparison(ttk.Frame):
                 self.detail.set(str(exc))
                 return
             self.specs[side], self.names[side] = spec, Path(path).stem
+            self.paths[side] = str(path)
             self.refresh()
 
     def state(self, nid):
@@ -200,6 +208,8 @@ class TreeComparison(ttk.Frame):
 
     def refresh(self):
         self.maps, self.ids = [], []
+        if self.full_compare:
+            self.full_compare.configure(state="normal" if all(self.specs) else "disabled")
         for i, spec in enumerate(self.specs):
             if spec:
                 version = spec["treeVersion"]

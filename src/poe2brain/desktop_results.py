@@ -138,6 +138,8 @@ def display(value):
 
 GEAR_SLOTS = {
     "Weapon": "武器",
+    "Weapon 1": "主手武器",
+    "Weapon 2": "副手裝備",
     "Helmet": "頭部",
     "Body Armour": "胸甲",
     "Gloves": "手套",
@@ -165,10 +167,15 @@ AFFIX_STATS = {
 
 
 def _slot_name(key):
-    prefix, separator, number = key.partition(" ")
     if key in GEAR_SLOTS:
         return GEAR_SLOTS[key]
-    return GEAR_SLOTS.get(prefix, prefix) + separator + number.replace(" Swap", "（副武器組）")
+    if key.endswith(" Swap"):
+        return _slot_name(key.removesuffix(" Swap")) + "（副武器組）"
+    if " Jewel Socket " in key:
+        item, index = key.rsplit(" Jewel Socket ", 1)
+        return f"{_slot_name(item)} · 珠寶插槽 {index}"
+    prefix, separator, number = key.partition(" ")
+    return GEAR_SLOTS.get(prefix, prefix) + separator + number
 
 
 def _affix(text):

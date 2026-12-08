@@ -53,10 +53,18 @@ def comparison_pair(slots, character="", imported="", previous=()):
 
 
 def comparison_files(values):
+    return comparison_sources(values)
+
+
+def comparison_sources(values, report=None):
+    """Resolve disk sources, or the exact in-memory character report shown by the tree."""
     slots = saved_slots()
     paths = []
     for side, value in zip(("左側目前", "右側參考"), values, strict=True):
         value = value.strip()
+        if report and value == report["label"]:
+            paths.append(report)
+            continue
         path = slots.get(value) or Path(value).expanduser()
         if not value or not path.is_file() or path.suffix.lower() not in (".xml", ".build"):
             raise ValueError(f"請為{side}構築選擇已匯入的槽位或本機存檔。")
@@ -66,23 +74,57 @@ def comparison_files(values):
     return paths
 
 
-def compare_builds(values):
+def compare_builds(values, report=None):
     from poe2brain.desktop_tree import active_tree
     from poe2brain.knowledge.tw_passives import display_term
-    from poe2brain.pob.bridge import Pob2Bridge
+    from poe2brain.pob.bridge import Pob2Bridge, Pob2BridgeError
     from poe2brain.pob.service import BuildService
 
-    paths = comparison_files(values)
+    sources = comparison_sources(values, report)
+    names = [src.stem if isinstance(src, Path) else src["label"] for src in sources]
     with BuildService(bridge=Pob2Bridge(use_daemon=False), owns_bridge=True) as service:
-        trees, captions = [], []
-        for slot, path in zip(("main", "ref"), paths, strict=True):
-            stats = service.load_build(path.read_text(encoding="utf-8-sig"), slot=slot)
+        trees, captions, sides = [], [], []
+        for slot, src, name in zip(("main", "ref"), sources, names, strict=True):
+            code = src.read_text(encoding="utf-8-sig") if isinstance(src, Path) else src["code"]
+            stats = service.load_build(code, slot=slot)
             role = display_term(stats.ascendancy_name or stats.class_name or "")
             skill = display_term(stats.main_skill or "")
-            captions.append(f"{path.stem} · Lv. {stats.level} {role} · {skill}")
+            captions.append(f"{name} · Lv. {stats.level} {role} · {skill}")
             trees.append(active_tree(service.export_build(slot=slot, fmt="xml")))
+            side = service.bridge.call(
+                "get_character_snapshot",
+                {
+                    "slot": slot,
+                    "includeItems": True,
+                    "compareSkills": True,
+                },
+            )
+            group = side["skills"]["mainSocketGroup"]
+            if any(g["index"] == group and g["enabled"] for g in side["skills"]["socketGroups"]):
+                details = [
+                    ("damageParts", "get_skill_damage_parts", {"group": group}),
+                    ("formula", "calc_breakdown", {"skillGroup": group, "query": "dps"}),
+                ]
+                if side["stats"].get("Minion"):
+                    details.append(
+                        ("minionParts", "get_skill_damage_parts", {"group": group, "minion": True})
+                    )
+                for key, method, params in details:
+                    try:
+                        result = service.bridge.call(method, {"slot": slot, **params})
+                    except Pob2BridgeError as exc:
+                        side.setdefault("detailErrors", {})[key] = str(exc)
+                        continue
+                    side[key] = result.get("formulaBreakdowns", []) if key == "formula" else result
+            sides.append(side)
         data = service.compare_slots(slot_a="main", slot_b="ref").model_dump(mode="json")
-        data.update(slot_a=paths[0].stem, slot_b=paths[1].stem, trees=trees, tree_captions=captions)
+        data.update(
+            slot_a=names[0],
+            slot_b=names[1],
+            trees=trees,
+            tree_captions=captions,
+            comparison_sides=sides,
+        )
         return data
 
 

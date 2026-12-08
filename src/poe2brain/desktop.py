@@ -39,7 +39,7 @@ from poe2brain.desktop_first_run import load_skip_workshop_guide, save_skip_work
 from poe2brain.desktop_picker import ask_path
 from poe2brain.desktop_poecharm import invoke_poecharm_start, is_poecharm, poecharm_environment
 from poe2brain.desktop_results import equipped_label, equipped_sections, sections, slot_dps_metric
-from poe2brain.desktop_slots import comparison_files, comparison_pair, new_slot, saved_slots
+from poe2brain.desktop_slots import comparison_pair, comparison_sources, new_slot, saved_slots
 
 NAV, NAV_HI, GOLD = "#14181c", "#222a31", "#e7b86a"
 PAPER, WHITE, INK, MUTED, RULE = "#0f1317", "#171d23", "#e7edf3", "#95a2ae", "#2b3540"
@@ -115,6 +115,8 @@ class Workshop(tk.Tk):
         self.analysis_history = {}
         self.priority_window = None
         self.tree_page = None
+        self.compare_page = None
+        self.comparison_report = None
         self.skill_page = None
         self.audit_snapshot = load_character_report()
         self.last_complete_audit = (self.audit_snapshot or {}).get("report")
@@ -449,6 +451,10 @@ class Workshop(tk.Tk):
                     )
                 ]
             elif self.action.command == "pob compare":
+                if self.comparison_report:
+                    name = self.comparison_report["label"]
+                    slots[name] = self.comparison_report
+                    slot_choices.append(name)
                 character_file = self.character_prefs.get("file", "")
                 draft = self.drafts.get("pob audit", [""])[0]
                 if draft and (path := source_path(draft)) and path.is_file():
@@ -800,6 +806,23 @@ class Workshop(tk.Tk):
         self.selector.current(index)
         self.select_action(["", new_slot(saved_slots())])
 
+    def compare_character_tree(self):
+        left, right = self.tree_page.paths
+        if not left:
+            code = (self.last_data.get("skill_analysis") or {}).get("code") or self.last_data.get(
+                "equipment_build_code"
+            )
+            if not code:
+                return
+            left = f"角色報告 · {self.tree_page.names[0]}"
+            self.comparison_report = {"label": left, "code": code}
+        index = next(
+            i for i, action in enumerate(CATALOG[self.group]) if action.command == "pob compare"
+        )
+        self.selector.current(index)
+        self.select_action([left, right])
+        self.run()
+
     def write(self, lines):
         self.update_metrics()
         self.output.config(state="normal")
@@ -951,15 +974,15 @@ class Workshop(tk.Tk):
         return inner
 
     def clear_panels(self):
-        for pane in (self.skill_page, self.priority_window, self.tree_page):
+        for pane in (self.skill_page, self.priority_window, self.tree_page, self.compare_page):
             if pane is not None:
                 pane.destroy()
-        self.skill_page = self.priority_window = self.tree_page = None
+        self.skill_page = self.priority_window = self.tree_page = self.compare_page = None
         self.text_body.pack(fill="both", expand=True)
 
     def show_data(self):
         self.close_drawer()
-        for pane in (self.skill_page, self.priority_window, self.tree_page):
+        for pane in (self.skill_page, self.priority_window, self.tree_page, self.compare_page):
             if pane is not None:
                 pane.pack_forget()
         self.text_body.pack(fill="both", expand=True)
@@ -1002,6 +1025,13 @@ class Workshop(tk.Tk):
             self.priority_window.pack(fill="both", expand=True)
         elif self.action.command == "pob audit" and self.report_view.get() == "当前装备提升":
             self.show_equipped()
+        elif self.action.command == "pob compare" and self.last_data.get("comparison_sides"):
+            from poe2brain.desktop_compare_view import BuildComparison
+
+            if self.compare_page is None:
+                self.compare_page = BuildComparison(self.result_body, self.last_data)
+            self.text_body.pack_forget()
+            self.compare_page.pack(fill="both", expand=True)
         elif self.report_view.get() == "天賦樹" or (
             self.action.command == "pob compare" and "trees" in self.last_data
         ):
@@ -1035,7 +1065,12 @@ class Workshop(tk.Tk):
                             "code"
                         ) or self.last_data.get("equipment_build_code")
                         args = active_tree(code) if code else None, self.last_data.get("name", "")
-                    self.tree_page = TreeComparison(self.result_body, *args, original=original)
+                    self.tree_page = TreeComparison(
+                        self.result_body,
+                        *args,
+                        original=original,
+                        on_compare=self.compare_character_tree if original is None else None,
+                    )
                 self.text_body.pack_forget()
                 self.tree_page.pack(fill="both", expand=True)
             except (ValueError, OSError, ET.ParseError) as exc:
@@ -1199,12 +1234,14 @@ class Workshop(tk.Tk):
                 args = {"craft": self.craft_form.payload()}
             else:
                 if self.action.command == "pob compare":
-                    comparison_files(values)
+                    comparison_sources(values, self.comparison_report)
                 args = self.action.arguments(values)
             if import_for_edit:
                 args = {"import_character_source": values[0].strip()}
             elif self.action.command == "pob compare":
                 args = {"compare_slots": values}
+                if self.comparison_report and self.comparison_report["label"] in values:
+                    args["report"] = self.comparison_report
             elif self.action.command == "pob load":
                 args = {"inspect_slot": values[1].strip(), "source": values[0].strip()}
             elif self.action.command == "pob stats":
@@ -1544,7 +1581,7 @@ def main():
 
             try:
                 if "compare_slots" in args:
-                    result = compare_builds(args["compare_slots"])
+                    result = compare_builds(args["compare_slots"], args.get("report"))
                 else:
                     result = inspect_slot(args["inspect_slot"], args.get("source"))
             except Exception as exc:
