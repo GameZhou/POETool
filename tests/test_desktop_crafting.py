@@ -88,6 +88,48 @@ def test_partial_targets_and_tier_threshold():
         assert data["matched"] == sum(bool(t) for t in target)
 
 
+def test_preview_fracture_odds_and_simulation(monkeypatch):
+    import random
+
+    from poe2brain.crafting.pool import CraftingMod, CraftingState
+    from poe2brain.models.items import ItemRarity
+
+    monkeypatch.setenv("POE2BRAIN_DESKTOP_RULES", "1.0-preview")
+    initial = [*GOALS[:5], None]
+    target = [GOALS[0], None, None, None, None, None]
+    args = request(mode="odds", initial=initial, target=target, desecrated=GOALS[1])
+    data = calculate(args)
+    assert data["complete"] and data["weight_patch"] == "0.5.5"
+    assert data["fracture"]["chance"] == 0.25
+    assert list(sections("craft odds", data)).count(("title", "1.0 預覽 · 破裂石")) == 1
+    assert (
+        calculate({**args, "target": [GOALS[1], None, None, None, None, None]})["fracture"][
+            "chance"
+        ]
+        == 0
+    )
+    assert calculate({**args, "target": [None] * 6})["fracture"]["chance"] is None
+    for extra in ({"initial": [*GOALS[:4], None, None]}, {"fractured": GOALS[0]}):
+        fracture = calculate({**args, **extra})["fracture"]
+        assert not fracture["usable"] and fracture["chance"] is None
+    with WorkshopPool() as pool:
+        base = pool.bases()[WAND]
+        options = pool.options(base, 82)
+        mods = [CraftingMod.from_entry(options[k], is_desecrated=k == GOALS[1]) for k in GOALS[:5]]
+        item = CraftingState(base, 82, ItemRarity.RARE, mods)
+        rng = random.Random(17)
+
+        def locked(state):
+            after = pool.sample_transition(state, "Fracturing Orb", [], set(), rng)
+            return {m.mod_id for m in after.mods if m.fractured}
+
+        assert set.union(*(locked(item) for _ in range(100))) == set(GOALS[:5]) - {GOALS[1]}
+        item.mods.pop()
+        assert not locked(item)
+        monkeypatch.setenv("POE2BRAIN_DESKTOP_RULES", "legacy")
+        assert pool.evaluate_action(item, {GOALS[0]}, "Fracturing Orb").hit_probability == 0.25
+
+
 def test_full_six_affix_route_and_one_click_odds():
     plan = calculate(request(target=GOALS))
     assert plan["complete"] and len(plan["steps"]) == 6

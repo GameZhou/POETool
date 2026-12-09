@@ -89,7 +89,7 @@ def compare_builds(values, report=None):
             stats = service.load_build(code, slot=slot)
             role = display_term(stats.ascendancy_name or stats.class_name or "")
             skill = display_term(stats.main_skill or "")
-            captions.append(f"{name} · Lv. {stats.level} {role} · {skill}")
+            captions.append(f"{name} · 等級 {stats.level} {role} · {skill}")
             trees.append(active_tree(service.export_build(slot=slot, fmt="xml")))
             side = service.bridge.call(
                 "get_character_snapshot",

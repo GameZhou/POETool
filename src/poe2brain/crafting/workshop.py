@@ -10,6 +10,7 @@ from poe2brain.config import POE2_PATCH, get_cache_dir
 from poe2brain.crafting.planner import CraftingPlanner, PriceBook
 from poe2brain.crafting.pool import BaseItemEntry, CraftingMod, CraftingState, ModPoolEngine
 from poe2brain.crafting.route_cost import PolicyCosts
+from poe2brain.desktop_rules import preview_enabled
 from poe2brain.knowledge.tw_names import tw_name
 from poe2brain.models.common import AffixSide
 from poe2brain.models.items import ItemRarity
@@ -546,18 +547,31 @@ def calculate(request):
         fractured = request.get("fractured")
         if fractured and fractured not in request["initial"]:
             raise ValueError("请选择已有词缀再标记破裂。")
+        desecrated = request.get("desecrated") if preview_enabled() else None
+        if desecrated and desecrated not in request["initial"]:
+            raise ValueError("请选择已有词缀再标记亵渎。")
         state = CraftingState(
             base,
             ilvl,
             mods=[
-                CraftingMod.from_entry(m, fractured=m.mod_id == fractured) for m in sets["initial"]
+                CraftingMod.from_entry(
+                    m,
+                    fractured=m.mod_id == fractured,
+                    is_desecrated=True if m.mod_id == desecrated else None,
+                )
+                for m in sets["initial"]
             ],
         )
+        if sum(m.is_desecrated for m in state.mods) > 1:
+            raise ValueError("装备最多容纳一条亵渎词缀。")
+        if any(m.is_desecrated and m.fractured for m in state.mods) and preview_enabled():
+            raise ValueError("同一条词缀不能同时标为亵渎和破裂。")
         if request["rarity"] == "auto":
             if state.mods:
                 state.rarity = (
                     ItemRarity.RARE
                     if fractured
+                    or desecrated
                     or max(state.prefix_count, state.suffix_count) > 1
                     or any(m.source_pool != "normal" for m in sets["initial"])
                     else ItemRarity.MAGIC
@@ -568,7 +582,7 @@ def calculate(request):
             raise ValueError("请选择普通、魔法或稀有物品。")
         caps = state.max_slots_for_rarity()
         if state.rarity != ItemRarity.RARE and (
-            fractured or any(m.source_pool != "normal" for m in sets["initial"])
+            fractured or desecrated or any(m.source_pool != "normal" for m in sets["initial"])
         ):
             raise ValueError("破裂或特殊来源的初始词缀需要稀有物品。")
         if state.prefix_count > caps[0] or state.suffix_count > caps[1]:
@@ -594,6 +608,18 @@ def calculate(request):
             "site_data": bool(translations().get("mods", {}).get(base.poe2db_slug)),
             "mechanics_version": translations().get("mechanics", {}).get("version"),
         }
+        if preview_enabled():
+            result["weight_patch"] = POE2_PATCH
+            if mode == "odds":
+                ids = {mid for spec in specs for mid in spec.matching_mod_ids}
+                fracture = pool.evaluate_action(state, ids, "Fracturing Orb")
+                result["fracture"] = {
+                    "usable": state.can_fracture,
+                    "already_fractured": state.has_fractured,
+                    "candidates": [result["initial"][i] for i in state.fracturable_indices],
+                    "hits": fracture.target_weight,
+                    "chance": fracture.hit_probability if specs and state.can_fracture else None,
+                }
         if result["matched"] == len(specs):
             return {**result, "steps": [], "complete": True, "expected_chaos": 0.0, "routes": []}
         try:

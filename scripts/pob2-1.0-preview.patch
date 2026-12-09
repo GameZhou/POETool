@@ -1,0 +1,284 @@
+--- a/src/Data/Skills/act_dex.lua
++++ b/src/Data/Skills/act_dex.lua
+@@ -3835,6 +3835,10 @@
+ 				attack = true,
+ 				projectile = true,
+ 			},
++			baseMods = {
++				skill("fixedProjectileCount", 7),
++				flag("NoAdditionalProjectiles"),
++			},
+ 			constantStats = {
+ 				{ "movement_speed_+%_final_while_performing_action", -70 },
+ 				{ "movement_speed_acceleration_+%_per_second_while_performing_action", 160 },
+@@ -3855,46 +3859,46 @@
+ 				"display_statset_hide_usage_stats",
+ 			},
+ 			levels = {
+-				[1] = { 8, statInterpolation = { 1, }, actorLevel = 1, },
+-				[2] = { 8, statInterpolation = { 1, }, actorLevel = 3.4519999027252, },
+-				[3] = { 8, statInterpolation = { 1, }, actorLevel = 6.7670001983643, },
+-				[4] = { 8, statInterpolation = { 1, }, actorLevel = 10.307999610901, },
+-				[5] = { 8, statInterpolation = { 1, }, actorLevel = 14.074999809265, },
+-				[6] = { 9, statInterpolation = { 1, }, actorLevel = 18.068000793457, },
+-				[7] = { 9, statInterpolation = { 1, }, actorLevel = 22.287000656128, },
+-				[8] = { 9, statInterpolation = { 1, }, actorLevel = 26.732000350952, },
+-				[9] = { 9, statInterpolation = { 1, }, actorLevel = 31.40299987793, },
+-				[10] = { 9, statInterpolation = { 1, }, actorLevel = 36.299999237061, },
+-				[11] = { 10, statInterpolation = { 1, }, actorLevel = 41.423000335693, },
+-				[12] = { 10, statInterpolation = { 1, }, actorLevel = 46.771999359131, },
+-				[13] = { 10, statInterpolation = { 1, }, actorLevel = 52.34700012207, },
+-				[14] = { 10, statInterpolation = { 1, }, actorLevel = 58.147998809814, },
+-				[15] = { 10, statInterpolation = { 1, }, actorLevel = 64.175003051758, },
+-				[16] = { 11, statInterpolation = { 1, }, actorLevel = 70.428001403809, },
+-				[17] = { 11, statInterpolation = { 1, }, actorLevel = 76.906997680664, },
+-				[18] = { 11, statInterpolation = { 1, }, actorLevel = 83.611999511719, },
+-				[19] = { 11, statInterpolation = { 1, }, actorLevel = 90.542999267578, },
+-				[20] = { 11, statInterpolation = { 1, }, actorLevel = 97.699996948242, },
+-				[21] = { 12, statInterpolation = { 1, }, actorLevel = 105.08300018311, },
+-				[22] = { 12, statInterpolation = { 1, }, actorLevel = 112.69200134277, },
+-				[23] = { 12, statInterpolation = { 1, }, actorLevel = 120.52700042725, },
+-				[24] = { 12, statInterpolation = { 1, }, actorLevel = 128.58799743652, },
+-				[25] = { 12, statInterpolation = { 1, }, actorLevel = 136.875, },
+-				[26] = { 13, statInterpolation = { 1, }, actorLevel = 145.38800048828, },
+-				[27] = { 13, statInterpolation = { 1, }, actorLevel = 154.12699890137, },
+-				[28] = { 13, statInterpolation = { 1, }, actorLevel = 163.09199523926, },
+-				[29] = { 13, statInterpolation = { 1, }, actorLevel = 172.28300476074, },
+-				[30] = { 13, statInterpolation = { 1, }, actorLevel = 181.69999694824, },
+-				[31] = { 14, statInterpolation = { 1, }, actorLevel = 191.34300231934, },
+-				[32] = { 14, statInterpolation = { 1, }, actorLevel = 201.21200561523, },
+-				[33] = { 14, statInterpolation = { 1, }, actorLevel = 211.30700683594, },
+-				[34] = { 14, statInterpolation = { 1, }, actorLevel = 221.62800598145, },
+-				[35] = { 14, statInterpolation = { 1, }, actorLevel = 232.17500305176, },
+-				[36] = { 15, statInterpolation = { 1, }, actorLevel = 242.94799804688, },
+-				[37] = { 15, statInterpolation = { 1, }, actorLevel = 253.94700622559, },
+-				[38] = { 15, statInterpolation = { 1, }, actorLevel = 265.17199707031, },
+-				[39] = { 15, statInterpolation = { 1, }, actorLevel = 276.62298583984, },
+-				[40] = { 15, statInterpolation = { 1, }, actorLevel = 288.29998779297, },
++				[1] = { 7, statInterpolation = { 1, }, actorLevel = 1, },
++				[2] = { 7, statInterpolation = { 1, }, actorLevel = 3.4519999027252, },
++				[3] = { 7, statInterpolation = { 1, }, actorLevel = 6.7670001983643, },
++				[4] = { 7, statInterpolation = { 1, }, actorLevel = 10.307999610901, },
++				[5] = { 7, statInterpolation = { 1, }, actorLevel = 14.074999809265, },
++				[6] = { 7, statInterpolation = { 1, }, actorLevel = 18.068000793457, },
++				[7] = { 7, statInterpolation = { 1, }, actorLevel = 22.287000656128, },
++				[8] = { 7, statInterpolation = { 1, }, actorLevel = 26.732000350952, },
++				[9] = { 7, statInterpolation = { 1, }, actorLevel = 31.40299987793, },
++				[10] = { 7, statInterpolation = { 1, }, actorLevel = 36.299999237061, },
++				[11] = { 7, statInterpolation = { 1, }, actorLevel = 41.423000335693, },
++				[12] = { 7, statInterpolation = { 1, }, actorLevel = 46.771999359131, },
++				[13] = { 7, statInterpolation = { 1, }, actorLevel = 52.34700012207, },
++				[14] = { 7, statInterpolation = { 1, }, actorLevel = 58.147998809814, },
++				[15] = { 7, statInterpolation = { 1, }, actorLevel = 64.175003051758, },
++				[16] = { 7, statInterpolation = { 1, }, actorLevel = 70.428001403809, },
++				[17] = { 7, statInterpolation = { 1, }, actorLevel = 76.906997680664, },
++				[18] = { 7, statInterpolation = { 1, }, actorLevel = 83.611999511719, },
++				[19] = { 7, statInterpolation = { 1, }, actorLevel = 90.542999267578, },
++				[20] = { 7, statInterpolation = { 1, }, actorLevel = 97.699996948242, },
++				[21] = { 7, statInterpolation = { 1, }, actorLevel = 105.08300018311, },
++				[22] = { 7, statInterpolation = { 1, }, actorLevel = 112.69200134277, },
++				[23] = { 7, statInterpolation = { 1, }, actorLevel = 120.52700042725, },
++				[24] = { 7, statInterpolation = { 1, }, actorLevel = 128.58799743652, },
++				[25] = { 7, statInterpolation = { 1, }, actorLevel = 136.875, },
++				[26] = { 7, statInterpolation = { 1, }, actorLevel = 145.38800048828, },
++				[27] = { 7, statInterpolation = { 1, }, actorLevel = 154.12699890137, },
++				[28] = { 7, statInterpolation = { 1, }, actorLevel = 163.09199523926, },
++				[29] = { 7, statInterpolation = { 1, }, actorLevel = 172.28300476074, },
++				[30] = { 7, statInterpolation = { 1, }, actorLevel = 181.69999694824, },
++				[31] = { 7, statInterpolation = { 1, }, actorLevel = 191.34300231934, },
++				[32] = { 7, statInterpolation = { 1, }, actorLevel = 201.21200561523, },
++				[33] = { 7, statInterpolation = { 1, }, actorLevel = 211.30700683594, },
++				[34] = { 7, statInterpolation = { 1, }, actorLevel = 221.62800598145, },
++				[35] = { 7, statInterpolation = { 1, }, actorLevel = 232.17500305176, },
++				[36] = { 7, statInterpolation = { 1, }, actorLevel = 242.94799804688, },
++				[37] = { 7, statInterpolation = { 1, }, actorLevel = 253.94700622559, },
++				[38] = { 7, statInterpolation = { 1, }, actorLevel = 265.17199707031, },
++				[39] = { 7, statInterpolation = { 1, }, actorLevel = 276.62298583984, },
++				[40] = { 7, statInterpolation = { 1, }, actorLevel = 288.29998779297, },
+ 			},
+ 		},
+ 	}
+@@ -4166,46 +4170,46 @@
+ 		{ "chance_for_extra_damage_roll_with_lightning_damage_%", 1.5, {  } },
+ 	},
+ 	levels = {
+-		[1] = { attackSpeedMultiplier = -10, baseMultiplier = 0.8, levelRequirement = 0, cost = { Mana = 6, }, },
+-		[2] = { attackSpeedMultiplier = -10, baseMultiplier = 0.88, levelRequirement = 3, cost = { Mana = 7, }, },
+-		[3] = { attackSpeedMultiplier = -10, baseMultiplier = 0.97, levelRequirement = 6, cost = { Mana = 8, }, },
+-		[4] = { attackSpeedMultiplier = -10, baseMultiplier = 1.06, levelRequirement = 10, cost = { Mana = 9, }, },
+-		[5] = { attackSpeedMultiplier = -10, baseMultiplier = 1.14, levelRequirement = 14, cost = { Mana = 10, }, },
+-		[6] = { attackSpeedMultiplier = -10, baseMultiplier = 1.22, levelRequirement = 18, cost = { Mana = 11, }, },
+-		[7] = { attackSpeedMultiplier = -10, baseMultiplier = 1.31, levelRequirement = 22, cost = { Mana = 12, }, },
+-		[8] = { attackSpeedMultiplier = -10, baseMultiplier = 1.39, levelRequirement = 26, cost = { Mana = 14, }, },
+-		[9] = { attackSpeedMultiplier = -10, baseMultiplier = 1.46, levelRequirement = 31, cost = { Mana = 15, }, },
+-		[10] = { attackSpeedMultiplier = -10, baseMultiplier = 1.53, levelRequirement = 36, cost = { Mana = 17, }, },
+-		[11] = { attackSpeedMultiplier = -10, baseMultiplier = 1.61, levelRequirement = 41, cost = { Mana = 19, }, },
+-		[12] = { attackSpeedMultiplier = -10, baseMultiplier = 1.69, levelRequirement = 46, cost = { Mana = 21, }, },
+-		[13] = { attackSpeedMultiplier = -10, baseMultiplier = 1.77, levelRequirement = 52, cost = { Mana = 23, }, },
+-		[14] = { attackSpeedMultiplier = -10, baseMultiplier = 1.86, levelRequirement = 58, cost = { Mana = 25, }, },
+-		[15] = { attackSpeedMultiplier = -10, baseMultiplier = 1.96, levelRequirement = 64, cost = { Mana = 27, }, },
+-		[16] = { attackSpeedMultiplier = -10, baseMultiplier = 2.05, levelRequirement = 66, cost = { Mana = 29, }, },
+-		[17] = { attackSpeedMultiplier = -10, baseMultiplier = 2.16, levelRequirement = 72, cost = { Mana = 32, }, },
+-		[18] = { attackSpeedMultiplier = -10, baseMultiplier = 2.26, levelRequirement = 78, cost = { Mana = 35, }, },
+-		[19] = { attackSpeedMultiplier = -10, baseMultiplier = 2.38, levelRequirement = 84, cost = { Mana = 37, }, },
+-		[20] = { attackSpeedMultiplier = -10, baseMultiplier = 2.5, levelRequirement = 90, cost = { Mana = 40, }, },
+-		[21] = { attackSpeedMultiplier = -10, baseMultiplier = 2.62, levelRequirement = 90, cost = { Mana = 44, }, },
+-		[22] = { attackSpeedMultiplier = -10, baseMultiplier = 2.75, levelRequirement = 90, cost = { Mana = 47, }, },
+-		[23] = { attackSpeedMultiplier = -10, baseMultiplier = 2.89, levelRequirement = 90, cost = { Mana = 51, }, },
+-		[24] = { attackSpeedMultiplier = -10, baseMultiplier = 3.03, levelRequirement = 90, cost = { Mana = 55, }, },
+-		[25] = { attackSpeedMultiplier = -10, baseMultiplier = 3.18, levelRequirement = 90, cost = { Mana = 59, }, },
+-		[26] = { attackSpeedMultiplier = -10, baseMultiplier = 3.34, levelRequirement = 90, cost = { Mana = 63, }, },
+-		[27] = { attackSpeedMultiplier = -10, baseMultiplier = 3.51, levelRequirement = 90, cost = { Mana = 68, }, },
+-		[28] = { attackSpeedMultiplier = -10, baseMultiplier = 3.69, levelRequirement = 90, cost = { Mana = 73, }, },
+-		[29] = { attackSpeedMultiplier = -10, baseMultiplier = 3.87, levelRequirement = 90, cost = { Mana = 78, }, },
+-		[30] = { attackSpeedMultiplier = -10, baseMultiplier = 4.06, levelRequirement = 90, cost = { Mana = 83, }, },
+-		[31] = { attackSpeedMultiplier = -10, baseMultiplier = 4.27, levelRequirement = 90, cost = { Mana = 89, }, },
+-		[32] = { attackSpeedMultiplier = -10, baseMultiplier = 4.48, levelRequirement = 90, cost = { Mana = 95, }, },
+-		[33] = { attackSpeedMultiplier = -10, baseMultiplier = 4.7, levelRequirement = 90, cost = { Mana = 102, }, },
+-		[34] = { attackSpeedMultiplier = -10, baseMultiplier = 4.94, levelRequirement = 90, cost = { Mana = 109, }, },
+-		[35] = { attackSpeedMultiplier = -10, baseMultiplier = 5.19, levelRequirement = 90, cost = { Mana = 116, }, },
+-		[36] = { attackSpeedMultiplier = -10, baseMultiplier = 5.45, levelRequirement = 90, cost = { Mana = 124, }, },
+-		[37] = { attackSpeedMultiplier = -10, baseMultiplier = 5.72, levelRequirement = 90, cost = { Mana = 132, }, },
+-		[38] = { attackSpeedMultiplier = -10, baseMultiplier = 6, levelRequirement = 90, cost = { Mana = 141, }, },
+-		[39] = { attackSpeedMultiplier = -10, baseMultiplier = 6.31, levelRequirement = 90, cost = { Mana = 150, }, },
+-		[40] = { attackSpeedMultiplier = -10, baseMultiplier = 6.62, levelRequirement = 90, cost = { Mana = 159, }, },
++		[1] = { attackSpeedMultiplier = 0, baseMultiplier = 0.8, levelRequirement = 0, cost = { Mana = 6, }, },
++		[2] = { attackSpeedMultiplier = 0, baseMultiplier = 0.88, levelRequirement = 3, cost = { Mana = 7, }, },
++		[3] = { attackSpeedMultiplier = 0, baseMultiplier = 0.97, levelRequirement = 6, cost = { Mana = 8, }, },
++		[4] = { attackSpeedMultiplier = 0, baseMultiplier = 1.06, levelRequirement = 10, cost = { Mana = 9, }, },
++		[5] = { attackSpeedMultiplier = 0, baseMultiplier = 1.14, levelRequirement = 14, cost = { Mana = 10, }, },
++		[6] = { attackSpeedMultiplier = 0, baseMultiplier = 1.22, levelRequirement = 18, cost = { Mana = 11, }, },
++		[7] = { attackSpeedMultiplier = 0, baseMultiplier = 1.31, levelRequirement = 22, cost = { Mana = 12, }, },
++		[8] = { attackSpeedMultiplier = 0, baseMultiplier = 1.39, levelRequirement = 26, cost = { Mana = 14, }, },
++		[9] = { attackSpeedMultiplier = 0, baseMultiplier = 1.46, levelRequirement = 31, cost = { Mana = 15, }, },
++		[10] = { attackSpeedMultiplier = 0, baseMultiplier = 1.53, levelRequirement = 36, cost = { Mana = 17, }, },
++		[11] = { attackSpeedMultiplier = 0, baseMultiplier = 1.61, levelRequirement = 41, cost = { Mana = 19, }, },
++		[12] = { attackSpeedMultiplier = 0, baseMultiplier = 1.69, levelRequirement = 46, cost = { Mana = 21, }, },
++		[13] = { attackSpeedMultiplier = 0, baseMultiplier = 1.77, levelRequirement = 52, cost = { Mana = 23, }, },
++		[14] = { attackSpeedMultiplier = 0, baseMultiplier = 1.86, levelRequirement = 58, cost = { Mana = 25, }, },
++		[15] = { attackSpeedMultiplier = 0, baseMultiplier = 1.96, levelRequirement = 64, cost = { Mana = 27, }, },
++		[16] = { attackSpeedMultiplier = 0, baseMultiplier = 2.05, levelRequirement = 66, cost = { Mana = 29, }, },
++		[17] = { attackSpeedMultiplier = 0, baseMultiplier = 2.16, levelRequirement = 72, cost = { Mana = 32, }, },
++		[18] = { attackSpeedMultiplier = 0, baseMultiplier = 2.26, levelRequirement = 78, cost = { Mana = 35, }, },
++		[19] = { attackSpeedMultiplier = 0, baseMultiplier = 2.38, levelRequirement = 84, cost = { Mana = 37, }, },
++		[20] = { attackSpeedMultiplier = 0, baseMultiplier = 2.5, levelRequirement = 90, cost = { Mana = 40, }, },
++		[21] = { attackSpeedMultiplier = 0, baseMultiplier = 2.62, levelRequirement = 90, cost = { Mana = 44, }, },
++		[22] = { attackSpeedMultiplier = 0, baseMultiplier = 2.75, levelRequirement = 90, cost = { Mana = 47, }, },
++		[23] = { attackSpeedMultiplier = 0, baseMultiplier = 2.89, levelRequirement = 90, cost = { Mana = 51, }, },
++		[24] = { attackSpeedMultiplier = 0, baseMultiplier = 3.03, levelRequirement = 90, cost = { Mana = 55, }, },
++		[25] = { attackSpeedMultiplier = 0, baseMultiplier = 3.18, levelRequirement = 90, cost = { Mana = 59, }, },
++		[26] = { attackSpeedMultiplier = 0, baseMultiplier = 3.34, levelRequirement = 90, cost = { Mana = 63, }, },
++		[27] = { attackSpeedMultiplier = 0, baseMultiplier = 3.51, levelRequirement = 90, cost = { Mana = 68, }, },
++		[28] = { attackSpeedMultiplier = 0, baseMultiplier = 3.69, levelRequirement = 90, cost = { Mana = 73, }, },
++		[29] = { attackSpeedMultiplier = 0, baseMultiplier = 3.87, levelRequirement = 90, cost = { Mana = 78, }, },
++		[30] = { attackSpeedMultiplier = 0, baseMultiplier = 4.06, levelRequirement = 90, cost = { Mana = 83, }, },
++		[31] = { attackSpeedMultiplier = 0, baseMultiplier = 4.27, levelRequirement = 90, cost = { Mana = 89, }, },
++		[32] = { attackSpeedMultiplier = 0, baseMultiplier = 4.48, levelRequirement = 90, cost = { Mana = 95, }, },
++		[33] = { attackSpeedMultiplier = 0, baseMultiplier = 4.7, levelRequirement = 90, cost = { Mana = 102, }, },
++		[34] = { attackSpeedMultiplier = 0, baseMultiplier = 4.94, levelRequirement = 90, cost = { Mana = 109, }, },
++		[35] = { attackSpeedMultiplier = 0, baseMultiplier = 5.19, levelRequirement = 90, cost = { Mana = 116, }, },
++		[36] = { attackSpeedMultiplier = 0, baseMultiplier = 5.45, levelRequirement = 90, cost = { Mana = 124, }, },
++		[37] = { attackSpeedMultiplier = 0, baseMultiplier = 5.72, levelRequirement = 90, cost = { Mana = 132, }, },
++		[38] = { attackSpeedMultiplier = 0, baseMultiplier = 6, levelRequirement = 90, cost = { Mana = 141, }, },
++		[39] = { attackSpeedMultiplier = 0, baseMultiplier = 6.31, levelRequirement = 90, cost = { Mana = 150, }, },
++		[40] = { attackSpeedMultiplier = 0, baseMultiplier = 6.62, levelRequirement = 90, cost = { Mana = 159, }, },
+ 	},
+ 	statSets = {
+ 		[1] = {
+--- a/src/Modules/CalcOffence.lua
++++ b/src/Modules/CalcOffence.lua
+@@ -1446,7 +1446,7 @@
+ 			skillModList:NewMod("Damage", "MORE", 100, "Far Shot", bor(ModFlag.Attack, ModFlag.Projectile), { type = "DistanceRamp", ramp = {{10, -0.2}, {25, 0}, {70, 0.6}} })
+ 		end
+ 		if skillModList:Flag(skillCfg, "NoAdditionalProjectiles") then
+-			output.ProjectileCount = 1
++			output.ProjectileCount = skillData.fixedProjectileCount or 1
+ 		else
+ 			local projBase = skillModList:Sum("BASE", skillCfg, "ProjectileCount") + 2 * skillModList:Sum("BASE", skillCfg, "TwoAdditionalProjectilesChance") / 100 + skillModList:Sum("BASE", skillCfg, "SurpassingProjectileChance") / 100
+ 			local projMore = skillModList:More(skillCfg, "ProjectileCount")
+@@ -3877,13 +3877,15 @@
+ 				local base = 0
+ 				local inc = 0
+ 				local more = 1
++				local enemyCritChance = 0
+ 				if not critOverride then
+ 					base = skillModList:Sum("BASE", cfg, "CritChance") + (env.mode_effective and enemyDB:Sum("BASE", nil, "SelfCritChance") or 0)
++					enemyCritChance = env.mode_effective and enemyDB:Sum("BASE", nil, "CriticalWeaknessTotalCritChance") or 0
+ 					inc = skillModList:Sum("INC", cfg, "CritChance") + (env.mode_effective and enemyDB:Sum("INC", nil, "SelfCritChance") or 0)
+ 					more = skillModList:More(cfg, "CritChance")
+ 				end
+ 				-- The game uses an integer permyriad chance for each critical strike roll.
+-				output.CritChance = round((baseCrit + base) * (1 + inc / 100) * more * 100) / 100
++				output.CritChance = round(((baseCrit + base) * (1 + inc / 100) * more + enemyCritChance) * 100) / 100
+ 				local preCapCritChance = output.CritChance
+ 				output.CritChance = m_min(output.CritChance, skillModList:Override(nil, "CritChanceCap") or skillModList:Sum("BASE", cfg, "CritChanceCap"))
+ 				if (baseCrit + base) > 0 then
+@@ -3945,6 +3947,9 @@
+ 					end
+ 					if more ~= 1 then
+ 						t_insert(breakdown.CritChance, s_format("x %.2f", more).." ^8(more/less)")
++					end
++					if enemyCritChance ~= 0 then
++						t_insert(breakdown.CritChance, s_format("+ %g ^8(Critical Weakness)", enemyCritChance))
+ 					end
+ 					t_insert(breakdown.CritChance, s_format("= %.2f%% ^8(crit chance)", output.PreEffectiveCritChance))
+ 					if preCapCritChance > 100 then
+--- a/src/Modules/CalcPerform.lua
++++ b/src/Modules/CalcPerform.lua
+@@ -714,7 +714,7 @@
+ 		if modDB:Max(nil, "WitherEffectStack") then
+ 			modDB:NewMod("Condition:CanWither", "FLAG", true, "Config")
+ 			local effect = modDB:Max(nil, "WitherEffectStack")
+-			enemyDB:NewMod("ChaosDamageTaken", "INC", effect, "Withered", { type = "Multiplier", var = "WitheredStack", limit = 10 } )
++			enemyDB:NewMod("DamageTakenOverTime", "INC", effect, "Withered", { type = "Multiplier", var = "WitheredStack", limit = 10 } )
+ 		end
+ 		if modDB:Flag(nil, "Condition:CanInflictIncision") then
+ 			local effect = 10 * (1 + modDB:Sum("INC", nil, "IncisionEffect") / 100)
+@@ -722,7 +722,7 @@
+ 		end
+ 		if modDB:Flag(nil, "Condition:CanBeWithered") then
+ 			local effect = 5 * (100 + modDB:Sum("INC", nil, "WitherEffectOnSelf")) / 100 * modDB:More(nil, "WitherEffectOnSelf")
+-			modDB:NewMod("ChaosDamageTaken", "INC", effect, "Withered", { type = "Multiplier", var = "WitheredStack", limit = 10 } )
++			modDB:NewMod("DamageTakenOverTime", "INC", effect, "Withered", { type = "Multiplier", var = "WitheredStack", limit = 10 } )
+ 		end
+ 		if enemyDB:Flag(nil, "Condition:ArmourFullyBroken") then
+ 			local effect = 20 * (1 + modDB:Sum("INC", nil, "FullyBrokenArmourEffect") / 100)
+--- a/src/Modules/ConfigOptions.lua
++++ b/src/Modules/ConfigOptions.lua
+@@ -1116,8 +1116,8 @@
+ 	{ var = "multiplierPoisonOnSelf", type = "count", label = "# of Poison on You:", ifMult = "PoisonStacks", implyCond = "Poisoned", tooltip = "This also implies that you are Poisoned.", apply = function(val, modList, enemyModList)
+ 		modList:NewMod("Multiplier:PoisonStacks", "BASE", val, "Config", { type = "Condition", var = "Effective" })
+ 	end },
+-	{ var = "multiplierWitheredStackCountSelf", type = "countAllowZero", label = "# of Withered Stacks on you:", ifFlag = "Condition:CanBeWithered", tooltip = "Withered applies 5% increased ^xD02090Chaos ^7Damage Taken to the self, up to 10 stacks.", defaultPlaceholderState = 15, apply = function(val, modList, enemyModList)
+-		modList:NewMod("Multiplier:WitheredStack", "BASE", val, "Config", { type = "Condition", var = "Effective" })
++	{ var = "multiplierWitheredStackCountSelf", type = "countAllowZero", label = "# of Withered Stacks on you:", ifFlag = "Condition:CanBeWithered", tooltip = "Withered applies 5% increased Damage over Time taken per stack to you, up to 10 stacks.", defaultPlaceholderState = 10, apply = function(val, modList, enemyModList)
++		modList:NewMod("Multiplier:WitheredStack", "BASE", m_max(m_min(val, 10), 0), "Config", { type = "Condition", var = "Effective" })
+ 	end },
+ 	{ var = "multiplierNearbyEnemies", type = "count", label = "# of nearby Enemies:", ifMult = "NearbyEnemies", apply = function(val, modList, enemyModList)
+ 		modList:NewMod("Multiplier:NearbyEnemies", "BASE", val, "Config", { type = "Condition", var = "Combat" })
+@@ -1737,8 +1737,8 @@
+ 	{ var = "multiplierCurseDurationExpiredOnEnemy", type = "count", label = "Curse Duration Expired on enemy:", ifEnemyMult = "CurseDurationExpired", apply = function(val, modList, enemyModList)
+ 		enemyModList:NewMod("Multiplier:CurseDurationExpired", "BASE", val, "Config", { type = "Condition", var = "Effective" })
+ 	end },
+-	{ var = "multiplierWitheredStackCount", type = "count", label = "# of Withered Stacks:", ifFlag = "Condition:CanWither", tooltip = "Withered applies 5% increased ^xD02090Chaos ^7Damage Taken to the enemy, up to 10 stacks.", apply = function(val, modList, enemyModList)
+-		enemyModList:NewMod("Multiplier:WitheredStack", "BASE", val, "Config", { type = "Condition", var = "Effective" })
++	{ var = "multiplierWitheredStackCount", type = "count", label = "# of Withered Stacks:", ifFlag = "Condition:CanWither", tooltip = "Withered applies 5% increased Damage over Time taken per stack to the enemy, up to 10 stacks.", apply = function(val, modList, enemyModList)
++		enemyModList:NewMod("Multiplier:WitheredStack", "BASE", m_max(m_min(val, 10), 0), "Config", { type = "Condition", var = "Effective" })
+ 	end },
+ 	{ var = "multiplierCorrosionStackCount", type = "count", label = "# of Corrosion Stacks:", ifFlag = "Condition:CanCorrode", tooltip = "Each stack of Corrosion applies -5000 to total Armour and -1000 to total ^x33FF77Evasion Rating ^7to the enemy.\nCorrosion lasts 4 seconds and refreshes the duration of existing Corrosion stacks\nCorrosion has no stack limit", apply = function(val, modList, enemyModList)
+ 		enemyModList:NewMod("Multiplier:CorrosionStack", "BASE", val, "Config", { type = "Condition", var = "Effective" })
+@@ -1905,11 +1905,11 @@
+ 	{ var = "conditionEnemyUnnerved", type = "check", label = "Is the enemy Unnerved?", tooltip = "Unnerved enemies take 10% increased Spell Damage.", apply = function(val, modList, enemyModList)
+ 		enemyModList:NewMod("Condition:Unnerved", "FLAG", true, "Config", { type = "Condition", var = "Effective" })
+ 	end },
+-	{ var = "conditionEnemyCriticalWeakness", type = "check", label = "Is the enemy Critically Weak", ifFlag = "ApplyCriticalWeakness", tooltip = "Hits against Critically Weak enemies have up to +10% Critical Strike Chance.\nThis option will also allow you to input the effect of Critical Weakness.", apply = function(val, modList, enemyModList)
++	{ var = "conditionEnemyCriticalWeakness", type = "check", label = "Is the enemy Critically Weak", ifFlag = "ApplyCriticalWeakness", tooltip = "Hits against Critically Weak enemies gain up to +10% to Total Critical Hit Chance. Critical Weakness lasts 8 seconds by default.", apply = function(val, modList, enemyModList)
+ 		enemyModList:NewMod("Condition:ApplyCriticalWeakness", "FLAG", val, "Config", { type = "Condition", var = "Effective" })
+ 	end },
+-	{ var = "enemyCriticalWeaknessStacks", type = "count", label = "Critical weakness stacks:", ifOption = "conditionEnemyCriticalWeakness", tooltip = "Each stack of critical weakness applies +0.5% to critical strike chance against the affected target", defaultPlaceholderState = 20, apply = function(val, modList, enemyModList)
+-		enemyModList:NewMod("SelfCritChance", "BASE", m_max(m_min(val or 20, 20), 0) / 2, "Critical Weakness", { type = "Condition", var = "ApplyCriticalWeakness" })
++	{ var = "enemyCriticalWeaknessStacks", type = "countAllowZero", label = "Critical Weakness stacks:", ifOption = "conditionEnemyCriticalWeakness", tooltip = "Each stack adds +1% to Total Critical Hit Chance against the enemy, up to 10 stacks.", defaultPlaceholderState = 10, apply = function(val, modList, enemyModList)
++		enemyModList:NewMod("CriticalWeaknessTotalCritChance", "BASE", m_max(m_min(val or 10, 10), 0), "Critical Weakness", { type = "Condition", var = "ApplyCriticalWeakness" })
+ 	end },
+ 	{ var = "conditionEnemyCoveredInAsh", type = "check", label = "Is the enemy covered in Ash?", tooltip = "Covered in Ash applies the following to the enemy:\n\t20% increased ^xB97123Fire ^7Damage taken\n\t20% less Movement Speed", apply = function(val, modList, enemyModList)
+ 		modList:NewMod("CoveredInAshEffect", "BASE", 20, "Covered in Ash")

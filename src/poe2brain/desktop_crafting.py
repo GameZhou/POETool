@@ -10,6 +10,7 @@ from functools import lru_cache
 from tkinter import ttk
 
 from poe2brain.crafting.workshop import WorkshopPool, mod_label
+from poe2brain.desktop_rules import preview_enabled
 from poe2brain.knowledge.tw_names import english_candidates, glossary_path, read_snapshot, tw_name
 from poe2brain.models.common import AffixSide
 
@@ -319,6 +320,15 @@ class CraftForm(tk.Frame):
         self.fracture_box.pack(side="right", padx=(3, 8))
         tk.Label(self, text="已破裂", bg=PAPER).pack(side="right")
         self.fracture.trace_add("write", lambda *_: changed())
+        self.desecration = tk.StringVar(self, value=draft.get("desecration", "无"))
+        self.desecration_box = None
+        if preview_enabled():
+            self.desecration_box = ttk.Combobox(
+                self, values=SLOTS, state="readonly", width=6, textvariable=self.desecration
+            )
+            self.desecration_box.pack(side="right", padx=(3, 8))
+            tk.Label(self, text="亵渎词缀", bg=PAPER).pack(side="right")
+            self.desecration.trace_add("write", lambda *_: changed())
         self.level.trace_add("write", self.sync)
         self.rarity.trace_add("write", lambda *_: changed())
         self.base.value.set(draft.get("base", ""))
@@ -467,6 +477,7 @@ class CraftForm(tk.Frame):
             "league": self.league.get(),
             "league_options": self.league_box.cget("values"),
             "fracture": self.fracture.get(),
+            "desecration": self.desecration.get(),
             "upgrade_objective": self.objective_code(),
             "ids": {k: [self.keys.get(f.value.get()) for f in fs] for k, fs in self.fields.items()},
             **{k: [f.value.get() for f in fs] for k, fs in self.fields.items()},
@@ -504,6 +515,10 @@ class CraftForm(tk.Frame):
             data["fractured"] = data["initial"][SLOTS.index(self.fracture.get()) - 1]
             if not data["fractured"]:
                 raise ValueError("请先选定标记为破裂的初始词缀。")
+        if self.desecration_box is not None and self.desecration.get() != "无":
+            data["desecrated"] = data["initial"][SLOTS.index(self.desecration.get()) - 1]
+            if not data["desecrated"]:
+                raise ValueError("请先选定标记为亵渎的初始词缀。")
         return data
 
     def lock(self, locked):
@@ -513,6 +528,8 @@ class CraftForm(tk.Frame):
         self.rarity_box.configure(state="disabled" if locked else "readonly")
         self.league_box.configure(state="disabled" if locked else "normal")
         self.fracture_box.configure(state="disabled" if locked else "readonly")
+        if self.desecration_box is not None:
+            self.desecration_box.configure(state="disabled" if locked else "readonly")
         if self.mode == "plan":
             self.budget_box.configure(state="disabled" if locked else "normal")
         if self.upgrade_goal_box is not None:

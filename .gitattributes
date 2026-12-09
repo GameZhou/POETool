@@ -1,0 +1,2 @@
+# The desktop preview applies this patch to LF-only files in the bundled PoB runtime.
+scripts/pob2-1.0-preview.patch text eol=lf

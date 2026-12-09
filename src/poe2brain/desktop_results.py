@@ -187,7 +187,7 @@ def _affix(text):
 def _character_equipment(report):
     items = report.get("items") or []
     if not items:
-        yield "body", "PoB2 暂未返回可显示的装备。"
+        yield "body", "PoB2 尚未提供可顯示的裝備。"
         return
     yield "heading", f"目前裝備配置 · {len(items)} 件"
     suggestions = report.get("suggestions") or {}
@@ -299,7 +299,7 @@ def _slot_sections(data, view):
                 yield "body", "　".join(effects)
         return
     role = term(data.get("ascendancy_name") or data.get("class_name"))
-    yield "heading", f"Lv. {data['level']}　{role}　·　{term(data.get('main_skill'))}"
+    yield "heading", f"等級 {data['level']}　{role}　·　{term(data.get('main_skill'))}"
     yield (
         "body",
         (
@@ -840,7 +840,7 @@ def _character_sections(report):
     raw = audit.get("raw_stats", {})
     identity = raw or report.get("identity", {})
     role = identity.get("ascendancy_name") or identity.get("class_name")
-    yield "heading", f"{report['name']}   ·   Lv. {display(identity.get('level'))}   {term(role)}"
+    yield "heading", f"{report['name']}   ·   等級 {display(identity.get('level'))}   {term(role)}"
     if report.get("modified"):
         saved_at = datetime.fromisoformat(report["modified"]).strftime("%Y-%m-%d %H:%M")
         yield "body", f"存檔時間  {saved_at}"
@@ -850,6 +850,15 @@ def _character_sections(report):
         yield from _save_changes(report["previous_stats"], audit["sustainable_pinnacle_stats"])
 
     saved = report.get("saved", {})
+    if report.get("engine_patch", "").startswith("1.0 預覽"):
+        yield (
+            "body",
+            "1.0 預覽已套用閃電箭矢攻速、冰霜射擊碎片、暴擊弱點與凋零。其餘規則及天賦沿用 0.5.5。",
+        )
+        if not raw:
+            yield "error", report.get("calculation_error") or "1.0 預覽重算失敗。"
+            return
+        saved = {}
     yield "title", "PoB2 存档面板" if saved else f"工坊重算面板 · {report['engine_patch']}"
 
     def stat(saved_key, engine_key):
@@ -1000,6 +1009,26 @@ def craft_sections(data):
     rarity = {"normal": "普通", "magic": "魔法", "rare": "稀有"}[data["rarity"]]
     yield "heading", f"{data['base']}  ·  物品等級 {data['ilvl']}  ·  {rarity}"
     targets = data["targets"]
+    if "weight_patch" in data:
+        yield "body", f"一般詞綴抽取權重沿用 {data['weight_patch']}。"
+    if fracture := data.get("fracture"):
+        yield "title", "1.0 預覽 · 破裂石"
+        count = len(fracture["candidates"])
+        if fracture["already_fractured"]:
+            yield "body", "物品已有破裂詞綴，無法再使用破裂石。"
+        elif not fracture["usable"]:
+            yield "body", f"需要稀有物品且至少有 4 條可破裂詞綴。目前有 {count} 條。"
+        else:
+            if fracture["chance"] is not None:
+                yield (
+                    "body",
+                    f"鎖定任一指定目標  {fracture['hits']}/{count}  ·  {fracture['chance']:.2%}",
+                )
+            yield "body", f"每條可破裂詞綴的機率  1/{count}  ·  {1 / count:.2%}"
+            for candidate in fracture["candidates"]:
+                yield "body", f"　{candidate}"
+    if not targets and "fracture" in data:
+        return
     yield "body", f"初始装备已满足 {data['matched']} / {len(targets)} 项指定目标。"
     if data["matched"] == len(targets):
         yield "title", "预计总花费  0 混沌石"
@@ -1282,7 +1311,7 @@ def sections(command, data, view=None):
             return
         yield (
             "heading",
-            f"Lv. {data['level']}   {term(data.get('ascendancy_name') or data['class_name'])}",
+            f"等級 {data['level']}   {term(data.get('ascendancy_name') or data['class_name'])}",
         )
         for key in (
             "main_skill",

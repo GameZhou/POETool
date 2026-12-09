@@ -4,6 +4,7 @@
 import re
 from dataclasses import dataclass, field
 
+from poe2brain.desktop_config_tw import OPTION_LABELS, OPTION_VALUES
 from poe2brain.desktop_results import _affix, _slot_name, term
 from poe2brain.desktop_skill_report import ELEMENTS, FORMULA
 from poe2brain.knowledge.tw_passives import mark_untranslated
@@ -520,6 +521,16 @@ CONFIG_LABELS = {
 }
 
 
+# PoB may strip whitespace between lines when it reads XML attribute entities.
+_CONFIG_VALUES = {"".join(value.split()): label for value, label in OPTION_VALUES.items()}
+
+
+def _config_value(value):
+    if isinstance(value, str):
+        return _CONFIG_VALUES.get("".join(value.split())) or _affix(value)
+    return _show(value)
+
+
 def config_groups(left, right):
     sides = (left, right)
     setup = Group("存檔配置")
@@ -528,15 +539,10 @@ def config_groups(left, right):
     setup.rows.append(_text("自訂詞綴", *(c.get("customMods") or None for c in config)))
     options = [c.get("input") or {} for c in config]
     group = Group("PoB 計算條件")
-    names = {
-        "Pinnacle": "巔峰頭目",
-        "Uber": "終極頭目",
-        "None": "無",
-        "Medium": "中型",
-        "Standard": "標準",
-    }
     for key in sorted(options[0].keys() | options[1].keys()):
-        vals = [o.get(key) for o in options]
-        vals = [names.get(v) or _affix(v) if isinstance(v, str) else v for v in vals]
-        group.rows.append(_text(CONFIG_LABELS.get(key) or mark_untranslated(key), *vals))
+        values = [o.get(key) for o in options]
+        label = CONFIG_LABELS.get(key) or OPTION_LABELS.get(key) or mark_untranslated(key)
+        row = _text(label, *values)
+        row.left, row.right = map(_config_value, values)
+        group.rows.append(row)
     return [setup, group]

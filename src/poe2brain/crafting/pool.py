@@ -7,11 +7,12 @@ import math
 import random
 import re
 import sqlite3
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from poe2brain.config import get_gamedata_db_path
+from poe2brain.desktop_rules import preview_enabled
 from poe2brain.models.common import AffixSide
 from poe2brain.models.crafting import ModTierSpec
 from poe2brain.models.items import ItemRarity, ModDomain, ParsedItem
@@ -220,6 +221,23 @@ class CraftingState:
     @property
     def has_fractured(self) -> bool:
         return any(m.fractured for m in self.mods)
+
+    @property
+    def fracturable_indices(self) -> list[int]:
+        preview = preview_enabled()
+        return [
+            index
+            for index, mod in enumerate(self.mods)
+            if not mod.fractured and not (preview and mod.is_desecrated)
+        ]
+
+    @property
+    def can_fracture(self) -> bool:
+        return (
+            self.rarity == ItemRarity.RARE
+            and not self.has_fractured
+            and len(self.fracturable_indices) >= 4
+        )
 
     @property
     def has_desecrated(self) -> bool:
@@ -1572,7 +1590,7 @@ class ModPoolEngine:
 
         # Case 6: Fracturing Orb (Rare >= 4 mods, no existing fracture)
         if lever.name == "Fracturing Orb":
-            if state.rarity != ItemRarity.RARE or len(state.mods) < 4 or state.has_fractured:
+            if not state.can_fracture:
                 return PoolEvalResult(
                     lever,
                     omen_entries,
@@ -1581,10 +1599,11 @@ class ModPoolEngine:
                     0,
                     0,
                     (),
-                    "Requires unfractured Rare item with >= 4 modifiers",
+                    "Requires an unfractured Rare item with at least 4 eligible modifiers",
                 )
-            k = len(state.mods)
-            hits_on_item = sum(1 for m in state.mods if m.mod_id in target_mod_ids)
+            indices = state.fracturable_indices
+            k = len(indices)
+            hits_on_item = sum(state.mods[i].mod_id in target_mod_ids for i in indices)
             return PoolEvalResult(
                 lever=lever,
                 omens=omen_entries,
@@ -1843,25 +1862,10 @@ class ModPoolEngine:
                     nxt.mods.append(CraftingMod.from_entry(forced))
             return nxt
 
-        if lever.name == "Fracturing Orb" and nxt.rarity == ItemRarity.RARE and len(nxt.mods) >= 4:
-            if not nxt.has_fractured:
-                idx = rng.randrange(len(nxt.mods))
-                old = nxt.mods[idx]
-                nxt.mods[idx] = CraftingMod(
-                    mod_id=old.mod_id,
-                    mod_type=old.mod_type,
-                    family_id=old.family_id,
-                    families=old.families,
-                    affix_side=old.affix_side,
-                    display_tier=old.display_tier,
-                    required_level=old.required_level,
-                    stat_text=old.stat_text,
-                    adds_tags=old.adds_tags,
-                    mod_tags=old.mod_tags,
-                    fractured=True,
-                    is_desecrated=old.is_desecrated,
-                    is_abyss_mark=old.is_abyss_mark,
-                )
+        if lever.name == "Fracturing Orb":
+            if nxt.can_fracture:
+                idx = rng.choice(nxt.fracturable_indices)
+                nxt.mods[idx] = replace(nxt.mods[idx], fractured=True)
             return nxt
 
         if lever.category == "bone" and nxt.rarity == ItemRarity.RARE and not nxt.has_desecrated:

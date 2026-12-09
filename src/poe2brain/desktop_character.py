@@ -13,11 +13,16 @@ from datetime import datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from poe2brain.config import POE2_PATCH, get_cache_dir, get_pob2_paths
+from poe2brain.config import get_cache_dir, get_pob2_paths
 from poe2brain.desktop_poecharm import is_poecharm, prepare_poecharm
+from poe2brain.desktop_rules import character_report_path, rules_label
 from poe2brain.pob.local_sync import candidate_local_pob2_build_dirs
 
-SCENARIOS = {"configured": "存档配置重算", "mapping": "清图 · 普通怪", "boss": "首领 · 稳定配置"}
+SCENARIOS = {
+    "configured": "依存檔配置重算",
+    "mapping": "清圖 · 一般敵人",
+    "boss": "頭目 · 穩定配置",
+}
 DAMAGE_TYPES = ("Physical", "Fire", "Cold", "Lightning", "Chaos")
 
 
@@ -302,7 +307,7 @@ def _valid_character_snapshot(snapshot):
 
 
 def load_character_report():
-    path = get_cache_dir() / "desktop-character-report.json"
+    path = character_report_path()
     try:
         snapshot = json.loads(path.read_text(encoding="utf-8"))
         if _valid_character_snapshot(snapshot):
@@ -322,7 +327,7 @@ def save_character_report(report, source, *, updated_at=None):
     }
     if not _valid_character_snapshot(snapshot):
         raise ValueError("角色分析尚未完成。")
-    path = get_cache_dir() / "desktop-character-report.json"
+    path = character_report_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     output = NamedTemporaryFile(dir=path.parent, mode="w", encoding="utf-8", delete=False)
     temporary = Path(output.name)
@@ -612,7 +617,7 @@ def analyse_character(source, *, snapshot=None):
         "file": str(path) if path else None,
         "modified": modified,
         "revision": hashlib.sha256(text.encode("utf-8")).hexdigest() if path else None,
-        "engine_patch": POE2_PATCH,
+        "engine_patch": rules_label(),
         "saved": {},
         "audit": None,
     }

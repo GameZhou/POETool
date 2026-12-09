@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from poe2brain.config import DEFAULT_LEAGUE
@@ -323,7 +323,7 @@ class CraftingPlanner:
                     pairs.append((lv.name, ["Omen of Sinistral Crystallisation"]))
                     pairs.append((lv.name, ["Omen of Dextral Crystallisation"]))
 
-            if len(state.mods) >= 4 and not state.has_fractured:
+            if state.can_fracture:
                 pairs.append(("Fracturing Orb", []))
 
             if not state.has_desecrated:
@@ -718,6 +718,15 @@ class CraftingPlanner:
             state.suffix_count,
             state.has_desecrated,
             state.has_fractured,
+            tuple(
+                sorted(
+                    state.mods[i].mod_id
+                    for i in state.fracturable_indices
+                    if state.mods[i].mod_id in protected_ids
+                )
+            )
+            if enable_fracture_checkpoint
+            else (),
             has_locked_target,
             can_whittle_safely,
             no_tags,
@@ -751,7 +760,7 @@ class CraftingPlanner:
         if (
             enable_fracture_checkpoint
             and not state.has_fractured
-            and len(protected_ids) > 0
+            and any(state.mods[i].mod_id in protected_ids for i in state.fracturable_indices)
             and len(unsatisfied) >= 2
         ):
             frac_lv = self.engine.resolve_lever("Fracturing Orb")
@@ -777,7 +786,11 @@ class CraftingPlanner:
                         )
                         memo[sig] = act_reg
                         return act_reg
-                elif state.rarity == ItemRarity.RARE and len(state.mods) < 4:
+                elif (
+                    state.rarity == ItemRarity.RARE
+                    and len(state.fracturable_indices) < 4
+                    and (state.has_open_prefix() or state.has_open_suffix())
+                ):
                     ex_lv = self.engine.resolve_lever("Exalted Orb")
                     ec = price_book.action_cost(
                         ex_lv, (), use_category_fallback=use_fallback_prices
@@ -797,7 +810,7 @@ class CraftingPlanner:
                         )
                         memo[sig] = act_pad
                         return act_pad
-                elif state.rarity == ItemRarity.RARE and len(state.mods) == 4:
+                elif state.can_fracture and len(state.fracturable_indices) == 4:
                     ev_fr = self.engine.evaluate_action(state, protected_ids, "Fracturing Orb")
                     if ev_fr.hit_probability > 0:
                         act_fr = _ChosenAction(
@@ -1178,23 +1191,10 @@ class CraftingPlanner:
 
             # Advance probe_state deterministically along the chosen transition
             if chosen.lever_name == "Fracturing Orb":
-                for i_m, mod_cur in enumerate(probe_state.mods):
+                for i_m in probe_state.fracturable_indices:
+                    mod_cur = probe_state.mods[i_m]
                     if any(mod_cur.mod_id in s.matching_mod_ids for s in specs):
-                        probe_state.mods[i_m] = CraftingMod(
-                            mod_id=mod_cur.mod_id,
-                            mod_type=mod_cur.mod_type,
-                            family_id=mod_cur.family_id,
-                            families=mod_cur.families,
-                            affix_side=mod_cur.affix_side,
-                            display_tier=mod_cur.display_tier,
-                            required_level=mod_cur.required_level,
-                            stat_text=mod_cur.stat_text,
-                            adds_tags=mod_cur.adds_tags,
-                            mod_tags=mod_cur.mod_tags,
-                            fractured=True,
-                            is_desecrated=mod_cur.is_desecrated,
-                            is_abyss_mark=mod_cur.is_abyss_mark,
-                        )
+                        probe_state.mods[i_m] = replace(mod_cur, fractured=True)
                         break
             elif chosen.setup_side is not None:
                 if "Regal" in chosen.lever_name:
