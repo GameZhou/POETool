@@ -29,7 +29,7 @@ class Action:
             value = value.strip()
             if not value:
                 if field.required:
-                    raise ValueError(f"请填写「{field.label}」。")
+                    raise ValueError(f"請填寫「{field.label}」。")
                 continue
             if field.option:
                 args.extend([field.option, value])
@@ -38,32 +38,32 @@ class Action:
         return [*args, "--json", "--", *positional]
 
 
-SLOT = Field("构筑槽位", "--slot", "main")
+SLOT = Field("構築欄位", "--slot", "main")
 BASE = Field("物品基底", "--base", "調和法杖")
-TARGET = Field("目标词缀", "--target", "T1 法術傷害")
-LEVEL = Field("物品等级", "--ilvl", "82")
+TARGET = Field("目標詞綴", "--target", "T1 法術傷害")
+LEVEL = Field("物品等級", "--ilvl", "82")
 CATALOG = {
     "BD 分析与优化": (
         Action(
-            "分析当前角色",
+            "分析目前角色",
             "pob audit",
             "選擇角色存檔或輸入分享碼，點擊「更新」即可重新分析。",
-            (Field("角色存档或 PoB2 分享码／链接", kind="character"),),
+            (Field("角色存檔、PoB2 分享碼或連結", kind="character"),),
         ),
         Action(
-            "导入对比用构筑",
+            "匯入對比用構築",
             "pob load",
-            "选择 XML 或 .build 文件，也可以粘贴 PoB2 分享码或链接。导入会更新所选槽位。",
-            (Field("构筑来源", kind="build"), SLOT),
+            "選擇 XML 或 .build 檔案，或貼上 PoB2 分享碼或連結。匯入後會更新選定的構築欄位。",
+            (Field("構築來源", kind="build"), SLOT),
         ),
         Action(
-            "查看构筑槽位",
+            "檢視構築欄位",
             "pob stats",
             "查看已匯入構築的面板、技能、裝備及天賦。",
-            (Field("構築槽位", "--slot", kind="saved_slot"),),
+            (Field("構築欄位", "--slot", kind="saved_slot"),),
         ),
         Action(
-            "对比两个构筑",
+            "對比兩個構築",
             "pob compare",
             "左右各選一份已匯入的構築，也可直接選擇本機存檔。",
             (
@@ -74,15 +74,15 @@ CATALOG = {
     ),
     "装备制作模拟": (
         Action(
-            "制作路线",
+            "製作路線",
             "craft plan",
-            "输入基底与初始、目标词缀。目标留空即不限。按所选赛季市价比较做成整件装备的混沌石预算。",
+            "輸入基底、起始詞綴與目標詞綴。目標可留白。依選定聯盟的市價，估算製作整件裝備所需的混沌石。",
             (BASE, TARGET, LEVEL),
         ),
         Action(
-            "词缀命中率",
+            "詞綴命中率",
             "craft odds",
-            "按当前物品计算下一次操作命中任一缺失目标的概率。沿用制作路线的基底与词缀。",
+            "依目前物品計算下一步取得任一缺少詞綴的機率。基底與詞綴沿用「製作路線」的選擇。",
             (BASE, TARGET, LEVEL),
         ),
     ),

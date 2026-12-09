@@ -28,5 +28,5 @@ def test_player_input_is_passed_as_literal_text():
     assert list(CATALOG) == ["BD 分析与优化", "装备制作模拟"]
     audit = CATALOG["BD 分析与优化"][0]
     assert audit.arguments(["--help"])[-2:] == ["--", "--help"]
-    with pytest.raises(ValueError, match="请填写"):
+    with pytest.raises(ValueError, match="請填寫"):
         audit.arguments(["  "])

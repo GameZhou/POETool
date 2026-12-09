@@ -80,7 +80,7 @@ def button(parent, title, command, *, primary=False):
 class Workshop(tk.Tk):
     def __init__(self, *, open_character=False, open_crafting=False):
         super().__init__()
-        self.title("流放工坊 · Path of Exile 2")
+        self.title("流放工坊 · 流亡黯道 2")
         if os.name == "nt":
             self.iconbitmap(default=str(Path(__file__).with_name("workshop.ico")))
         width, height = self.winfo_screenwidth(), self.winfo_screenheight()
@@ -237,7 +237,7 @@ class Workshop(tk.Tk):
         main.pack(side="left", fill="both", expand=True)
         top = tk.Frame(main, bg=PAPER)
         top.pack(fill="x")
-        self.breadcrumb = ttk.Label(top, text="主页", style="Amber.TLabel")
+        self.breadcrumb = ttk.Label(top, text="首頁", style="Amber.TLabel")
 
         self.heading = label(top, "", 20, bold=True)
         self.heading.pack(side="left")
@@ -254,14 +254,14 @@ class Workshop(tk.Tk):
             bar, "收合設定", lambda: self.set_settings(not bool(self.form.winfo_manager()))
         )
         self.settings_button.pack(side="right")
-        self.go = button(bar, "运行", self.run, primary=True)
+        self.go = button(bar, "執行", self.run, primary=True)
         self.go.pack(side="left")
-        self.follow_btn = button(bar, "制作逐步跟做", self.open_follow)
+        self.follow_btn = button(bar, "跟著步驟製作", self.open_follow)
         self.status = label(bar, "", 10, MUTED)
         self.status.pack(side="left", padx=12)
-        self.cancel_btn = button(bar, "取消运行", self.cancel)
-        self.example_btn = button(bar, "填入示例构筑", self.fill_sample)
-        self.sync_craft_btn = button(bar, "更新制作数据", lambda: self.run(refresh=True))
+        self.cancel_btn = button(bar, "取消執行", self.cancel)
+        self.example_btn = button(bar, "載入範例構築", self.fill_sample)
+        self.sync_craft_btn = button(bar, "更新製作資料", lambda: self.run(refresh=True))
         self.work_area.pack(fill="both", expand=True)
         panel = self.report_panel = tk.Frame(
             self.work_area, bg=WHITE, highlightbackground=RULE, highlightthickness=1
@@ -286,7 +286,7 @@ class Workshop(tk.Tk):
         button(self.slot_tabs, "對比此構築…", self.compare_imported).pack(side="right")
         button(self.slot_tabs, "匯入另一份", self.import_another).pack(side="right", padx=4)
         self.equipment_row = tk.Frame(panel, bg=WHITE, padx=13)
-        label(self.equipment_row, "选择装备", bg=WHITE).pack(side="left")
+        label(self.equipment_row, "選擇裝備", bg=WHITE).pack(side="left")
         self.equipment_box = ttk.Combobox(self.equipment_row, state="readonly", width=32)
         self.equipment_box.pack(side="left", padx=6, pady=4)
         self.equipment_box.bind("<<ComboboxSelected>>", lambda _: self.show_data())
@@ -379,10 +379,11 @@ class Workshop(tk.Tk):
                 self.cancel()
             return
         self.group = name
-        self.title(f"{name} · 流放工坊")
+        caption = self.nav[name].cget("text")
+        self.title(f"{caption} · 流放工坊")
         for n, btn in self.nav.items():
             btn.config(bg=NAV_HI if n == name else NAV, fg=GOLD if n == name else "#c5d1dc")
-        self.heading.config(text="角色分析" if name == "BD 分析与优化" else "裝備製作")
+        self.heading.config(text=caption)
 
         choices = CATALOG[name]
         self.selector.config(values=[a.title for a in choices])
@@ -419,7 +420,7 @@ class Workshop(tk.Tk):
 
         elif self.action.command == "craft plan":
             self.follow_btn.pack(side="left", after=self.go, padx=5)
-        self.go.config(text="更新" if character else "运行")
+        self.go.config(text="更新" if character else "執行")
         self.character_controls = []
         self.example_btn.pack_forget()
         self.sync_craft_btn.pack_forget()
@@ -477,7 +478,7 @@ class Workshop(tk.Tk):
             )
             self.craft_form.set_character(self.last_audit_name, bool(self.last_audit_code))
             self.craft_form.pack(fill="x")
-            self.go.config(text="计算制作路线" if mode == "plan" else "计算命中率")
+            self.go.config(text="計算製作路線" if mode == "plan" else "計算命中率")
             self.sync_craft_btn.pack(side="right")
         for field, value in [] if self.craft_form else zip(self.action.fields, saved, strict=True):
             if field.kind == "character":
@@ -508,7 +509,7 @@ class Workshop(tk.Tk):
             entry.pack(side="left", fill="x", expand=True, ipady=4)
             self.inputs.append(var.get)
             if field.kind in ("build", "compare_build", "filter", "save_filter"):
-                button(row, "浏览…", lambda k=field.kind, v=var: self.browse(k, v)).pack(
+                button(row, "瀏覽…", lambda k=field.kind, v=var: self.browse(k, v)).pack(
                     side="left", padx=(8, 0)
                 )
         self.raw.set(False)
@@ -529,7 +530,7 @@ class Workshop(tk.Tk):
             hint = (
                 "左右各選一份構築，再點「對比」。"
                 if self.action.command == "pob compare"
-                else "运行后在这里查看结果。"
+                else "執行後可在這裡查看結果。"
             )
             self.write([("body", hint)])
 
@@ -537,7 +538,7 @@ class Workshop(tk.Tk):
         if self.last_data is not None:
             self.last_data = None
             self.raw.set(False)
-            self.write([("body", "设置已更改，请重新计算。")])
+            self.write([("body", "設定已變更，請重新計算。")])
         self.status.config(text="")
 
     def character_form(self, selected):
@@ -552,7 +553,7 @@ class Workshop(tk.Tk):
                 choices[str(key)] = str(p)
             entry.config(values=list(choices))
 
-        label(self.form, "角色存档或 PoB2 分享码／链接", 10, bold=True).pack(anchor="w")
+        label(self.form, "角色存檔、PoB2 分享碼或連結", 10, bold=True).pack(anchor="w")
         row = tk.Frame(self.form, bg=PAPER)
         row.pack(fill="x", pady=(4, 3))
         value = tk.StringVar()
@@ -560,24 +561,24 @@ class Workshop(tk.Tk):
         value.set(selected)
         entry.pack(side="left", fill="x", expand=True, ipady=3)
         self.inputs.append(lambda: choices.get(value.get(), value.get().strip()))
-        pick_file = button(row, "选择文件…", self.pick_character)
-        pick_dir = button(row, "选择目录…", self.pick_character_dir)
+        pick_file = button(row, "選擇檔案…", self.pick_character)
+        pick_dir = button(row, "選擇資料夾…", self.pick_character_dir)
         for b in (pick_file, pick_dir):
             b.pack(side="left", padx=(6, 0))
         self.character_controls = [entry, pick_file, pick_dir]
         connection = tk.Frame(self.form, bg=PAPER)
         connection.pack(fill="x", pady=(4, 0))
-        open_label = "打开中文 PoB2" if is_poecharm(self.launcher) else "打开 PoB2"
+        open_label = "開啟中文 PoB2" if is_poecharm(self.launcher) else "開啟 PoB2"
         button(connection, open_label, self.open_pob).pack(side="left")
-        import_button = button(connection, "导入分享码／链接…", self.import_dialog)
+        import_button = button(connection, "匯入分享碼或連結…", self.import_dialog)
         import_button.pack(side="left", padx=(6, 0))
         self.character_controls.append(import_button)
-        self.launcher_button = button(connection, "选择编辑器…", self.choose_launcher)
+        self.launcher_button = button(connection, "選擇編輯器…", self.choose_launcher)
         self.launcher_button.pack(side="left", padx=6)
         self.character_controls.append(self.launcher_button)
         self.connection_label = label(
             connection,
-            "PoeCharm · 简体中文"
+            "PoeCharm · 簡體中文"
             if is_poecharm(self.launcher)
             else (self.launcher.parent.name if self.launcher else "首次使用可指定 PoeCharm3.exe"),
             9,
@@ -595,14 +596,14 @@ class Workshop(tk.Tk):
     def import_dialog(self):
         dialog = self.open_drawer("匯入角色")
         dialog.configure(bg=PAPER, padx=14, pady=12)
-        label(dialog, "PoB2 分享码或角色链接", bold=True).pack(anchor="w")
+        label(dialog, "PoB2 分享碼或角色連結", bold=True).pack(anchor="w")
         entry = tk.Text(dialog, height=6, width=62, wrap="char")
         entry.pack(fill="both", expand=True, pady=8)
         bar = tk.Frame(dialog, bg=PAPER)
         bar.pack(fill="x")
 
         def read_text():
-            path = ask_path(parent=dialog, filetypes=[("分享码文本", "*.txt")])
+            path = ask_path(parent=dialog, filetypes=[("分享碼文字檔", "*.txt")])
             if path:
                 try:
                     code = Path(path).read_text(encoding="utf-8-sig").strip()
@@ -620,16 +621,16 @@ class Workshop(tk.Tk):
             self.close_drawer()
             self.select_action([source])
 
-        button(bar, "从文本文件读取…", read_text).pack(side="left")
+        button(bar, "從文字檔讀取…", read_text).pack(side="left")
         button(bar, "使用此來源", submit, primary=True).pack(side="right")
         entry.focus_set()
 
     def choose_launcher(self):
         path = ask_path(
             parent=self,
-            title="选择 PoeCharm3.exe（中文）或 PoB2 桌面程序",
+            title="選擇 PoeCharm3.exe（中文）或 PoB2 桌面程式",
             initialdir=str(self.launcher.parent) if self.launcher else None,
-            filetypes=[("PoB2 程序", "*.exe")],
+            filetypes=[("PoB2 程式", "*.exe")],
         )
         if not path:
             return False
@@ -637,7 +638,7 @@ class Workshop(tk.Tk):
         try:
             remember_launcher(self.launcher)
         except OSError as exc:
-            self.status.config(text=f"程序路径未能保存：{exc}")
+            self.status.config(text=f"無法儲存程式路徑：{exc}")
         if not self.process:
             self.select_action([self.inputs[0]()])
         else:
@@ -673,7 +674,7 @@ class Workshop(tk.Tk):
             editor = subprocess.Popen(cmd, cwd=Path(cmd[0]).parent, **opts)
             if path:
                 self.connection_label.config(
-                    text=f"正在開啟 {path.name}" if chinese else f"联动存档：{path.name}"
+                    text=f"正在開啟 {path.name}" if chinese else f"連動存檔：{path.name}"
                 )
             if chinese:
                 try:
@@ -724,7 +725,7 @@ class Workshop(tk.Tk):
         path = ask_path(
             parent=self,
             initialdir=self.character_directory or None,
-            filetypes=[("PoB2 角色存档", "*.xml *.build")],
+            filetypes=[("PoB2 角色存檔", "*.xml *.build")],
         )
         if path:
             selected = Path(path).resolve()
@@ -753,15 +754,15 @@ class Workshop(tk.Tk):
             if linked:
                 remember_launcher(launcher)
         except OSError as exc:
-            self.status.config(text=f"目录设置未能保存：{exc}")
+            self.status.config(text=f"無法儲存資料夾設定：{exc}")
         if not self.inputs[0]():
-            self.status.config(text="在 PoB2 中保存后，展开存档列表选择角色。")
+            self.status.config(text="在 PoB2 儲存後，請展開存檔清單選擇角色。")
 
     def browse(self, kind, var):
         types = (
-            [("PoB2 构筑", "*.xml *.build")]
+            [("PoB2 構築", "*.xml *.build")]
             if kind in ("build", "compare_build")
-            else [("过滤器", "*.filter")]
+            else [("物品篩選器", "*.filter")]
         )
         if kind == "save_filter":
             path = ask_path(
@@ -779,7 +780,7 @@ class Workshop(tk.Tk):
     def fill_sample(self):
         sample = REPO_ROOT / "benchmarks" / "fixtures" / "amazon_ice_shot_0_5_5.xml"
         if not sample.is_file():
-            self.status.config(text="未找到随源码提供的示例文件。")
+            self.status.config(text="找不到隨附的範例檔案。")
             return
         self.select_action([str(sample), "demo"])
 
@@ -902,10 +903,10 @@ class Workshop(tk.Tk):
             if isinstance(child, tk.Label):
                 if child.cget("text") == "流放工坊":
                     child.config(font=(FONT, 10 if compact else 15, "bold"))
-                elif child.cget("text") == "Path of Exile 2":
-                    child.config(text="流亡 2" if compact else "Path of Exile 2")
+                elif child.cget("text") == "流亡黯道 2":
+                    child.config(text="流亡 2" if compact else "流亡黯道 2")
                 elif child.cget("text") == "流亡 2" and not compact:
-                    child.config(text="Path of Exile 2")
+                    child.config(text="流亡黯道 2")
         self.main_area.config(padx=6 if compact else 18, pady=5 if compact else 12)
         for btn in self.nav.values():
             btn.config(padx=5 if compact else 10)
@@ -1082,7 +1083,7 @@ class Workshop(tk.Tk):
         report = self.last_data
         items = report.get("items") or []
         if not items:
-            self.write([("body", "当前角色尚未返回装备，请先分析角色。")])
+            self.write([("body", "尚無此角色的裝備資料，請先分析角色。")])
             return
         changed = self.equipment_report is not report
         if changed:
@@ -1121,7 +1122,7 @@ class Workshop(tk.Tk):
                     )
                 )
             except Exception as exc:
-                job.set_result({"error": f"无法计算这件装备的制作路线。{exc}"})
+                job.set_result({"error": f"無法計算這件裝備的製作路線。{exc}"})
 
         def finish():
             if not job.done():
@@ -1188,7 +1189,7 @@ class Workshop(tk.Tk):
                     f.value.get() for f in self.craft_form.fields["target"] if f.value.get().strip()
                 ]
                 if not labels:
-                    raise ValueError("请先选定要做到的目标词缀。")
+                    raise ValueError("請先選擇目標詞綴。")
             except ValueError as exc:
                 self.status.config(text=str(exc))
                 return
@@ -1297,15 +1298,15 @@ class Workshop(tk.Tk):
         self.cancel_btn.pack(side="right")
         self.cancel_requested = False
         self.status.config(
-            text="正在导入角色…"
+            text="正在匯入角色…"
             if import_for_edit
-            else "正在更新制作数据…"
+            else "正在更新製作資料…"
             if refresh
             else "模擬計算中..."
             if self.initial_upgrade_active
             else "正在更新…"
             if self.action.command == "pob audit"
-            else "正在运行…"
+            else "執行中…"
         )
         if self.action.command == "pob audit":
             self.set_priority_report(None)
@@ -1324,11 +1325,11 @@ class Workshop(tk.Tk):
                 try:
                     data = json.loads(out)
                 except ValueError:
-                    data = {"error": (err or out).strip() or "任务已停止。"}
+                    data = {"error": (err or out).strip() or "作業已停止。"}
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.communicate()
-                data = {"error": "任务超时。请检查网络或输入后重试。"}
+                data = {"error": "作業逾時，請檢查網路連線或輸入內容後再試一次。"}
             except OSError as exc:
                 data = {"error": str(exc)}
             self.jobs.put(data)
@@ -1390,15 +1391,15 @@ class Workshop(tk.Tk):
             translations.cache_clear()
             invalidate_affix_cache()
             self.select_action()
-            self.status.config(text="制作数据已更新")
+            self.status.config(text="製作資料已更新")
             self.write(
                 [
-                    ("heading", "制作数据已更新"),
+                    ("heading", "製作資料已更新"),
                     (
                         "body",
-                        f"编年史词缀分类 {report['mod_groups']} 组，"
-                        f"通货效果 {report['effects']} 项。"
-                        f"其中 {report['card_endpoints']} 项来自卡片接口。",
+                        f"編年史詞綴分類 {report['mod_groups']} 組，"
+                        f"通貨效果 {report['effects']} 項。"
+                        f"其中 {report['card_endpoints']} 項來自卡片資料。",
                     ),
                     ("body", "互斥组版本  " + (report["version"] or "本机版本库")),
                     (
@@ -1444,14 +1445,14 @@ class Workshop(tk.Tk):
                     try:
                         remember_character(self.character_directory, path)
                     except OSError as exc:
-                        self.status.config(text=f"本次选择未能保存：{exc}")
+                        self.status.config(text=f"無法儲存這次的選擇：{exc}")
                 try:
                     self.audit_snapshot = save_character_report(
                         self.last_data,
                         self.submitted_audit_source or self.last_data.get("file") or "",
                     )
                 except (OSError, ValueError) as exc:
-                    self.status.config(text=f"已完成（本地快照未写入：{exc}）")
+                    self.status.config(text=f"已完成（未能寫入本機快照：{exc}）")
                     self.audit_snapshot = {
                         "version": 1,
                         "updated_at": "",
@@ -1464,7 +1465,7 @@ class Workshop(tk.Tk):
                 self._refresh_audit_title()
         else:
             self.last_data = result
-            self.status.config(text="运行失败" if "error" in self.last_data else "已完成")
+            self.status.config(text="執行失敗" if "error" in self.last_data else "已完成")
 
         if self.action.command in ("pob load", "pob stats") and "snapshot_path" in result:
             slot = Path(result["snapshot_path"]).stem
@@ -1611,7 +1612,7 @@ def main():
             try:
                 report = {"editable_xml": import_character_xml(args["import_character_source"])}
             except Exception as exc:
-                report = {"error": str(exc), "hint": "请检查 PoB2 分享码或角色链接是否完整。"}
+                report = {"error": str(exc), "hint": "請檢查 PoB2 分享碼或角色連結是否完整。"}
             print(json.dumps(report))
             return
         if isinstance(args, dict) and "character_source" in args:
@@ -1620,7 +1621,7 @@ def main():
             try:
                 report = analyse_character(args["character_source"], snapshot=args.get("snapshot"))
             except Exception as exc:
-                report = {"error": str(exc), "hint": "请选择有效的 PoB2 角色存档或分享码。"}
+                report = {"error": str(exc), "hint": "請選擇有效的 PoB2 角色存檔或分享碼。"}
             print(json.dumps(report))
             return
         from poe2brain.cli import main as cli_main
