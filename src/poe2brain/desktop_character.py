@@ -17,7 +17,11 @@ from poe2brain.config import POE2_PATCH, get_cache_dir, get_pob2_paths
 from poe2brain.desktop_poecharm import is_poecharm, prepare_poecharm
 from poe2brain.pob.local_sync import candidate_local_pob2_build_dirs
 
-SCENARIOS = {"configured": "存档配置重算", "mapping": "清图 · 普通怪", "boss": "首领 · 稳定配置"}
+SCENARIOS = {
+    "configured": "依存檔配置重算",
+    "mapping": "清圖 · 一般敵人",
+    "boss": "頭目 · 穩定配置",
+}
 DAMAGE_TYPES = ("Physical", "Fire", "Cold", "Lightning", "Chaos")
 
 

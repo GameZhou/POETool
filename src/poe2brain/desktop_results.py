@@ -187,7 +187,7 @@ def _affix(text):
 def _character_equipment(report):
     items = report.get("items") or []
     if not items:
-        yield "body", "PoB2 暂未返回可显示的装备。"
+        yield "body", "PoB2 尚未提供可顯示的裝備。"
         return
     yield "heading", f"目前裝備配置 · {len(items)} 件"
     suggestions = report.get("suggestions") or {}
@@ -299,7 +299,7 @@ def _slot_sections(data, view):
                 yield "body", "　".join(effects)
         return
     role = term(data.get("ascendancy_name") or data.get("class_name"))
-    yield "heading", f"Lv. {data['level']}　{role}　·　{term(data.get('main_skill'))}"
+    yield "heading", f"等級 {data['level']}　{role}　·　{term(data.get('main_skill'))}"
     yield (
         "body",
         (
@@ -840,7 +840,7 @@ def _character_sections(report):
     raw = audit.get("raw_stats", {})
     identity = raw or report.get("identity", {})
     role = identity.get("ascendancy_name") or identity.get("class_name")
-    yield "heading", f"{report['name']}   ·   Lv. {display(identity.get('level'))}   {term(role)}"
+    yield "heading", f"{report['name']}   ·   等級 {display(identity.get('level'))}   {term(role)}"
     if report.get("modified"):
         saved_at = datetime.fromisoformat(report["modified"]).strftime("%Y-%m-%d %H:%M")
         yield "body", f"存檔時間  {saved_at}"
@@ -1282,7 +1282,7 @@ def sections(command, data, view=None):
             return
         yield (
             "heading",
-            f"Lv. {data['level']}   {term(data.get('ascendancy_name') or data['class_name'])}",
+            f"等級 {data['level']}   {term(data.get('ascendancy_name') or data['class_name'])}",
         )
         for key in (
             "main_skill",

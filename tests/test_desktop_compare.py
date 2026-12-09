@@ -100,3 +100,22 @@ def test_comparison_accepts_exact_character_report_and_local_reference(tmp_path,
     reference.touch()
     report = {"label": "角色報告 · 目前構築", "code": "original report contents"}
     assert comparison_sources([report["label"], str(reference)], report) == [report, reference]
+
+
+def test_config_compares_saved_quest_rewards_with_display_labels():
+    key = "questAct 2Valley of the TitansMedallion"
+    enabled = "30% increased Charm Effect Duration\n\t+1 Charm Slot"
+    left = {"config": {"input": {key: enabled, "futureSetting": False}}}
+    right = {
+        "config": {
+            "input": {key: "30% increased Charm Charges Gained+1 Charm Slot", "futureSetting": True}
+        }
+    }
+    rows = {row.label: row for row in config_groups(left, right)[1].rows}
+    reward = rows["第 2 章：泰坦之谷 · 獎章"]
+    assert "護符效果持續時間" in reward.left and "+1 護符欄位" in reward.left
+    assert "充能" in reward.right and reward.difference == "不同"
+    fallback = next(row for label, row in rows.items() if "futureSetting" in label)
+    assert "暫無翻譯" in fallback.label
+    assert (fallback.left, fallback.right) == ("否", "是")
+    assert left["config"]["input"][key] == enabled
