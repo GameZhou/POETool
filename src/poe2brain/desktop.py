@@ -101,6 +101,7 @@ class Workshop(tk.Tk):
         self.process = None
         self.pending_group = None
         self.nav = {}
+        self.toolbox = None
         self.last_data = None
         self.inputs = []
         self.drafts = {}
@@ -199,10 +200,10 @@ class Workshop(tk.Tk):
         side.pack_propagate(False)
         label(side, "流放工坊", 15, INK, NAV, bold=True).pack(anchor="w", padx=6)
 
-        for name in CATALOG:
+        for name in (*CATALOG, "資料工具"):
             btn = tk.Button(
                 side,
-                text="角色分析" if name == "BD 分析与优化" else "裝備製作",
+                text={"BD 分析与优化": "角色分析", "装备制作模拟": "裝備製作"}.get(name, name),
                 width=12,
                 anchor="w",
                 bd=0,
@@ -373,15 +374,34 @@ class Workshop(tk.Tk):
             webbrowser.open(url)
 
     def select_group(self, name):
-        if self.process:
+        tools_open = self.toolbox is not None and self.toolbox.winfo_manager()
+        returning = tools_open and name == self.group
+        if self.process and name != "資料工具" and not returning:
             if self.action.command == "pob audit" and name != self.group:
                 self.pending_group = name
                 self.cancel()
             return
-        self.group = name
+        if name == "資料工具":
+            if self.toolbox is None:
+                from poe2brain.desktop_toolbox import Toolbox
+
+                try:
+                    self.toolbox = Toolbox(self)
+                except (OSError, ValueError) as exc:
+                    messagebox.showerror("資料工具", f"無法讀取本機資料庫。\n{exc}", parent=self)
+                    return
+            self.close_drawer()
+            self.main_area.pack_forget()
+            self.toolbox.pack(side="left", fill="both", expand=True)
+        elif tools_open:
+            self.toolbox.pack_forget()
+            self.main_area.pack(side="left", fill="both", expand=True)
         self.title(f"{name} · 流放工坊")
         for n, btn in self.nav.items():
             btn.config(bg=NAV_HI if n == name else NAV, fg=GOLD if n == name else "#c5d1dc")
+        if name == "資料工具" or returning:
+            return
+        self.group = name
         self.heading.config(text="角色分析" if name == "BD 分析与优化" else "裝備製作")
 
         choices = CATALOG[name]
@@ -1292,7 +1312,7 @@ class Workshop(tk.Tk):
         for control in self.character_controls:
             control.config(state="disabled")
         for group, btn in self.nav.items():
-            can_switch = self.action.command == "pob audit" and group != self.group
+            can_switch = group in ("資料工具", self.group) or self.action.command == "pob audit"
             btn.config(state="normal" if can_switch else "disabled")
         self.cancel_btn.pack(side="right")
         self.cancel_requested = False
@@ -1503,6 +1523,8 @@ class Workshop(tk.Tk):
             self.process.terminate()
 
     def close(self):
+        if self.toolbox is not None:
+            self.toolbox.flush()
         self.cancel()
         self.destroy()
 
@@ -1529,6 +1551,8 @@ class Workshop(tk.Tk):
         return "break"
 
     def guide(self):
+        if self.toolbox is not None and self.toolbox.winfo_manager():
+            self.select_group(self.group)
         guide = self.open_drawer("工坊指南", welcome=True)
         footer = tk.Frame(guide, bg=WHITE)
         footer.pack(side="bottom", fill="x", pady=(8, 0))
