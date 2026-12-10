@@ -314,7 +314,7 @@ def _anoint(service, report, rows, stats):
             )
 
 
-def priorities(report, mode, points=0):
+def priorities(report, mode, points=0, *, structured=False):
     if mode not in ("清图", "打首领") or not 0 <= points <= 125:
         raise ValueError("请输入 0–125 个可用天赋点。")
     rows, notes = [], []
@@ -369,6 +369,21 @@ def priorities(report, mode, points=0):
     has_spirit_prereq = bool(
         picked and picked[0].group == "配置" and picked[0].title.startswith("停用技能組 ·")
     )
+    if structured:
+        return {
+            "options": [
+                dict(
+                    title=r.title,
+                    detail=r.detail,
+                    points=r.points,
+                    materials=dict(r.materials),
+                    score=r.score,
+                )
+                for r in picked
+            ],
+            "prerequisite": has_spirit_prereq,
+            "notes": notes,
+        }
     lines = [
         ("heading", f"{mode} · 下一步可选提升（显示 {len(picked)} / 15 项）"),
     ]

@@ -17,6 +17,7 @@ dependencies = [
     "pydantic>=2.9.0",
     "typer>=0.12.0",
     "rich>=13.9.0",
+    "pywebview>=5.3 ; sys_platform == 'win32'",
 ]
 
 [project.urls]
@@ -40,6 +41,8 @@ packages = ["src/poe2brain"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "data" = "poe2brain/_data"
+"docs/zh/WORKSHOP_GUIDE.txt" = "poe2brain/_desktop/WORKSHOP_GUIDE.txt"
+"benchmarks/fixtures/amazon_ice_shot_0_5_5.xml" = "poe2brain/_desktop/amazon_ice_shot_0_5_5.xml"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

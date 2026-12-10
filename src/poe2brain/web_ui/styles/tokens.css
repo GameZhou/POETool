@@ -1,0 +1,88 @@
+:root,
+[data-theme="obsidian"] {
+  --s0: #0b0e12; /* 窗口最底层 */
+  --s1: #11161d; /* 顶栏 / 侧边导航轨 */
+  --s2: #171e27; /* 主内容卡片 */
+  --s3: #1f2935; /* 卡片内嵌槽位 / 表头 / 进度条底槽 */
+  --s-hover: #253140; /* 悬停背景 */
+  --bd: #283444; /* 常规 1px 边框 */
+  --bd-strong: #3a4a5e; /* 强调边框 */
+  --tx: #edf2f7; /* 主文字 */
+  --tx-sub: #94a3b8; /* 次级文字 */
+  --tx-dim: #64748b; /* 辅助/时间戳 */
+
+  /* 锻金主色与状态色 */
+  --gold: #e4b663;
+  --gold-soft: rgba(228, 182, 99, 0.14);
+  --gold-bd: rgba(228, 182, 99, 0.42);
+  --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.14);
+  --warn: #f59e0b;
+  --warn-soft: rgba(245, 158, 11, 0.14);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.15);
+
+  /* 构筑对比专属色（与工坊天赋树配色严格统一） */
+  --cmp-shared: #67d79b; /* 共同 */
+  --cmp-left: #ff727a; /* 目前构筑（左） */
+  --cmp-right: #bd91ff; /* 参考构筑（右） */
+
+  /* PoE2 游戏语义色 */
+  --phys: #cbd5e1;
+  --fire: #f97316;
+  --cold: #38bdf8;
+  --light: #facc15;
+  --chaos: #c084fc;
+  --life: #ef4444;
+  --es: #60a5fa;
+  --mana: #3b82f6;
+  --spirit: #eab308;
+
+  /* PoE2 稀有度色 */
+  --r-normal: #c8c8c8;
+  --r-magic: #818cf8;
+  --r-rare: #facc15;
+  --r-unique: #d97736;
+  --r-fractured: #c4a76c;
+  --r-corrupted: #ef4444;
+}
+
+[data-theme="parchment"] {
+  --s0: #e9ecf0;
+  --s1: #f4f6f9;
+  --s2: #ffffff;
+  --s3: #eef2f6;
+  --s-hover: #e2e8f0;
+  --bd: #cbd5e1;
+  --bd-strong: #94a3b8;
+  --tx: #0f172a;
+  --tx-sub: #475569;
+  --tx-dim: #64748b;
+  --gold: #a16207;
+  --gold-soft: rgba(161, 98, 7, 0.12);
+  --gold-bd: rgba(161, 98, 7, 0.35);
+  --ok: #059669;
+  --ok-soft: rgba(5, 150, 105, 0.12);
+  --warn: #d97706;
+  --warn-soft: rgba(217, 119, 6, 0.12);
+  --danger: #dc2626;
+  --danger-soft: rgba(220, 38, 38, 0.12);
+  --cmp-shared: #10b981;
+  --cmp-left: #e11d48;
+  --cmp-right: #7c3aed;
+  --phys: #475569;
+  --fire: #ea580c;
+  --cold: #0284c7;
+  --light: #ca8a04;
+  --chaos: #9333ea;
+  --life: #dc2626;
+  --es: #2563eb;
+  --mana: #1d4ed8;
+  --spirit: #b45309;
+  --r-normal: #475569;
+  --r-magic: #4f46e5;
+  --r-rare: #b45309;
+  --r-unique: #c2410c;
+  --r-fractured: #854d0e;
+  --r-corrupted: #dc2626;
+}

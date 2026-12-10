@@ -3992,6 +3992,8 @@ methods.calc_breakdown = function(params)
 		or "Default"
 
 	local aliasSpec = STAT_QUERY_ALIASES[normQuery]
+	-- Desktop side-by-side totals need every modifier of the requested alias only.
+	local aliasOnly = aliasSpec and params and params.aliasOnly == true
 	local targetOutputs = {}
 	local targetBreakdowns = {}
 	local targetMods = {}
@@ -4013,7 +4015,7 @@ methods.calc_breakdown = function(params)
 	for k, v in pairs(output) do
 		if type(k) == "string" and (type(v) == "number" or type(v) == "boolean" or type(v) == "string") then
 			local kl = k:lower():gsub("[^%w]", "")
-			if kl == normQuery or (normQuery ~= "" and kl:find(normQuery, 1, true)) then
+			if not aliasOnly and (kl == normQuery or (normQuery ~= "" and kl:find(normQuery, 1, true))) then
 				pushUnique(targetOutputs, seenOut, k)
 				if breakdown[k] then pushUnique(targetBreakdowns, seenBd, k) end
 				pushUnique(targetMods, seenMod, k)
@@ -4023,7 +4025,7 @@ methods.calc_breakdown = function(params)
 	for k, _ in pairs(breakdown) do
 		if type(k) == "string" then
 			local kl = k:lower():gsub("[^%w]", "")
-			if kl == normQuery or (normQuery ~= "" and kl:find(normQuery, 1, true)) then
+			if not aliasOnly and (kl == normQuery or (normQuery ~= "" and kl:find(normQuery, 1, true))) then
 				pushUnique(targetBreakdowns, seenBd, k)
 				if output[k] ~= nil then pushUnique(targetOutputs, seenOut, k) end
 				pushUnique(targetMods, seenMod, k)
@@ -4037,7 +4039,7 @@ methods.calc_breakdown = function(params)
 			for modKey, _ in pairs(store.mods) do
 				if type(modKey) == "string" then
 					local ml = modKey:lower():gsub("[^%w]", "")
-					if ml == normQuery or (normQuery ~= "" and ml:find(normQuery, 1, true)) then
+					if not aliasOnly and (ml == normQuery or (normQuery ~= "" and ml:find(normQuery, 1, true))) then
 						pushUnique(targetMods, seenMod, modKey)
 					end
 				end
@@ -4222,7 +4224,7 @@ methods.calc_breakdown = function(params)
 	end
 
 	local trimmedRows = {}
-	for i = 1, math.min(#rawRows, rowLimit) do
+	for i = 1, (aliasOnly and #rawRows or math.min(#rawRows, rowLimit)) do
 		local r = rawRows[i]
 		trimmedRows[i] = {
 			statName = r.statName,
