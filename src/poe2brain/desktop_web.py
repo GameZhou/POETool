@@ -233,6 +233,15 @@ class Workshop:
         return {"source": str(path) if path else ""}
 
     def post(self, path, p):
+        if path.startswith("market/"):
+            from poe2brain.desktop_market import market_leagues, market_options, open_market
+
+            if path == "market/options":
+                return market_options(p["item"])
+            if path == "market/leagues":
+                return market_leagues()
+            if path == "market/open":
+                return open_market(p)
         if path in TASKS:
             return self.jobs.start(path, p)
         if path.startswith("jobs/") and path.endswith("/cancel"):
