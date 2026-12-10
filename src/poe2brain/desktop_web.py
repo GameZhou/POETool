@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Private WebView2 desktop host with authenticated loopback transport."""
 
+import hashlib
 import json
 import mimetypes
 import os
@@ -8,11 +9,12 @@ import secrets
 import subprocess
 import sys
 import threading
+import zipfile
 from functools import partial
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 
 from poe2brain.config import POE2_PATCH, REPO_ROOT, get_cache_dir, get_pob2_paths
@@ -332,9 +334,30 @@ class Handler(BaseHTTPRequestHandler):
     do_GET = do_POST = dispatch
 
 
+def _desktop_libraries():
+    archive = REPO_ROOT / "desktop_lib.zip"
+    if not archive.is_file():
+        return REPO_ROOT / "desktop_lib"
+    with archive.open("rb") as stream:
+        revision = hashlib.file_digest(stream, "sha256").hexdigest()[:24]
+    cache = get_cache_dir() / "webview"
+    vendor = cache / revision
+    if not vendor.is_dir():
+        cache.mkdir(parents=True, exist_ok=True)
+        with TemporaryDirectory(dir=cache) as temporary:
+            staging = Path(temporary) / "lib"
+            with zipfile.ZipFile(archive) as package:
+                package.extractall(staging)
+            try:
+                staging.rename(vendor)
+            except OSError:
+                if not vendor.is_dir():  # A concurrent launch may have finished first.
+                    raise
+    return vendor
+
+
 def run_desktop(page):
-    # Older portable launchers also resolve the libraries from the active app object.
-    vendor = REPO_ROOT / "desktop_lib"
+    vendor = _desktop_libraries()
     if vendor.is_dir() and str(vendor) not in sys.path:
         sys.path.append(str(vendor))
     try:

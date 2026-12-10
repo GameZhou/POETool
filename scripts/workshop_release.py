@@ -366,14 +366,16 @@ def webview_runtime_files() -> dict[str, bytes]:
             rel = entry.as_posix()
             if ".." in entry.parts or is_excluded(rel):
                 continue
-            files[f"desktop_lib/{rel}"] = entry.locate().read_bytes()
+            files[rel] = entry.locate().read_bytes()
         for dependency in dist.requires or ():
             req = Requirement(dependency)
             if req.marker is None or req.marker.evaluate({"extra": ""}):
                 packages.append(req.name)
     if not any(k.endswith("-win_amd64.pyd") for k in files):
         fail("請使用工坊的 Windows x64 開發環境打包 WebView2。")
-    return files
+    # The original updater extracts into a long, versioned temporary directory.
+    # Keep native-library paths out of that directory until the desktop starts.
+    return {"desktop_lib.zip": deterministic_zip_bytes(files)}
 
 
 def collect_app_files(repo_root: pathlib.Path) -> dict[str, bytes]:

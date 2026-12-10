@@ -1,15 +1,35 @@
 # SPDX-License-Identifier: GPL-3.0-only
 import json
 import threading
+import zipfile
 from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
 
 import pytest
 
+from poe2brain import desktop_web
 from poe2brain.desktop_compare_data import provenance_comparison
 from poe2brain.desktop_web import Handler, Workshop
 from poe2brain.desktop_web_data import craft_pool, present_snapshot, tool_data
+
+
+def test_portable_native_libraries_follow_the_active_app_version(tmp_path, monkeypatch):
+    app = tmp_path / "app"
+    app.mkdir()
+    monkeypatch.setattr(desktop_web, "REPO_ROOT", app)
+    monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path / "cache"))
+    assert desktop_web._desktop_libraries() == app / "desktop_lib"
+    dll = "webview/lib/runtimes/win-x64/native/WebView2Loader.dll"
+    with zipfile.ZipFile(app / "desktop_lib.zip", "w") as package:
+        package.writestr(dll, b"first")
+    first = desktop_web._desktop_libraries()
+    assert (first / dll).read_bytes() == b"first"
+    assert desktop_web._desktop_libraries() == first
+    with zipfile.ZipFile(app / "desktop_lib.zip", "w") as package:
+        package.writestr(dll, b"second")
+    second = desktop_web._desktop_libraries()
+    assert second != first and (second / dll).read_bytes() == b"second"
 
 
 @pytest.fixture

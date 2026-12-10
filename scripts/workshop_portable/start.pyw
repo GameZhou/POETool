@@ -60,7 +60,6 @@ def _configure_env(app_dir: Path, data_dir: Path, python_dir: Path, pob_dir: Pat
         WORKSHOP_DATA_DIR=str(data_dir),
     )
     sys.dont_write_bytecode = True
-    sys.path.append(str(app_dir / "desktop_lib"))
     sys.path.insert(0, str(app_dir / "src"))
     sys.path.insert(0, str(RUNTIME))
 
