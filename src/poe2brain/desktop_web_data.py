@@ -250,6 +250,7 @@ def comparison(params, report):
         provenance_comparison,
         skill_groups,
     )
+    from poe2brain.desktop_market import market_items
     from poe2brain.desktop_slots import compare_builds
 
     code = (report.get("skill_analysis") or {}).get("code") or report.get("equipment_build_code")
@@ -265,6 +266,7 @@ def comparison(params, report):
         errors=[s.get("detailErrors", {}) for s in sides],
         calculations=[asdict(g) for g in calculation_groups(*sides)],
         equipment=[asdict(g) for g in equipment_groups(*sides) + skill_groups(*sides)],
+        marketItems=[market_items(s) for s in sides],
         gearSwaps=data["gear_swaps"],
         conditions=[asdict(g) for g in config_groups(*sides)],
         provenance=provenance_comparison(*sides),

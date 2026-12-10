@@ -20,6 +20,7 @@ import {
   elements,
 } from "../components.js";
 import { treePair } from "../components/tree_canvas.js";
+import { equipmentMarket } from "./equipment_market.js";
 let pair = [],
   result = null,
   tab = "overview",
@@ -228,10 +229,12 @@ export function compare(root) {
               ]),
             ),
           );
-          if (swap) {
+          if (swapsBySlot && g.slot) {
             const header = section.querySelector(".cardhead");
             header.classList.add("gear-detail-head");
-            header.append(gearSwapSummary(swap, data.gearSwaps));
+            if (swap) header.append(gearSwapSummary(swap, data.gearSwaps));
+            const items = data.marketItems.map((side) => side[g.slot]);
+            header.append(btn("市集搜尋", () => equipmentMarket(g.label, items)));
           }
           return section;
         })

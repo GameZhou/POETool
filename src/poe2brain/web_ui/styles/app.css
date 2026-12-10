@@ -348,6 +348,30 @@ kbd,
 .swap-summary {
   flex-wrap: wrap;
 }
+.gear-detail-head .swap-summary {
+  margin-left: auto;
+}
+.market-field {
+  display: grid;
+  flex: 1 1 7rem;
+  min-width: 0;
+  gap: 0.35rem;
+}
+.market-field select, .market-field input {
+  width: 100%;
+}
+#drawerBody [hidden] {
+  display: none;
+}
+.market-affix {
+  display: grid;
+  gap: 0.35rem;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--bd);
+}
+.market-affix small, .market-affix select {
+  margin-left: 1.6rem;
+}
 .swap-summary,
 .swap-metric {
   display: flex;
