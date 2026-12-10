@@ -1166,10 +1166,10 @@ def build_database(
 
     orb_floors: dict[str, tuple[str, str, int | None]] = {
         "Orb of Transmutation": ("orb", "normal->magic", 1),
-        "Greater Orb of Transmutation": ("orb", "normal->magic", 55),
+        "Greater Orb of Transmutation": ("orb", "normal->magic", 44),
         "Perfect Orb of Transmutation": ("orb", "normal->magic", 70),
         "Orb of Augmentation": ("orb", "magic->magic", 1),
-        "Greater Orb of Augmentation": ("orb", "magic->magic", 55),
+        "Greater Orb of Augmentation": ("orb", "magic->magic", 44),
         "Perfect Orb of Augmentation": ("orb", "magic->magic", 70),
         "Regal Orb": ("orb", "magic->rare", 1),
         "Greater Regal Orb": ("orb", "magic->rare", 35),

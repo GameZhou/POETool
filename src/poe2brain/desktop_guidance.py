@@ -8,7 +8,7 @@ from concurrent.futures import Future
 from tkinter import ttk
 from tkinter.scrolledtext import ScrolledText
 
-from poe2brain.desktop_results import AFFIX_STATS
+from poe2brain.desktop_results import AFFIX_STATS, _material_list, finish_lines, gate_lines
 from poe2brain.knowledge.tw_names import tw_name
 
 
@@ -333,7 +333,10 @@ def budget_lines(p, item):
 class FollowWindow(GuidanceWindow):
     def __init__(self, parent, title, sessions, base_price="", *, budget_source=None):
         super().__init__(parent, "制作逐步跟做")
-        self.sessions = sessions
+        self.sessions = sessions = {
+            name: {**session, "materials_only": True} if "cap" not in session else session
+            for name, session in sessions.items()
+        }
         self.previous = None
         self.choice = tk.StringVar(self, next(iter(sessions)))
         self.price = tk.StringVar(self, base_price)
@@ -394,7 +397,26 @@ class FollowWindow(GuidanceWindow):
         session = self.sessions[self.choice.get()]
         lines = [("heading", self.choice.get()), ("body", "目标：" + "、".join(session["labels"]))]
         if session.get("replacement"):
-            lines.append(("body", "这条路线从同基底、同物等的替代底材起步。"))
+            base = session.get("base_name")
+            label = (tw_name(base) or base) if base else "所选基底"
+            lines.append(("body", f"开工用物等 {session['ilvl']} 的{label}白装。"))
+            if session.get("required_implicits"):
+                from poe2brain.knowledge.tw_affixes import rolled_affix
+
+                lines.append(
+                    (
+                        "body",
+                        "开工固定词　"
+                        + " / ".join(
+                            rolled_affix(s)
+                            for s in (
+                                session.get("allowed_implicits") or session["required_implicits"]
+                            )
+                        ),
+                    )
+                )
+        if session.get("upgrade_warning"):
+            lines.append(("body", session["upgrade_warning"]))
         if "cap" in session:
             lines.append(
                 (
@@ -467,14 +489,18 @@ class FollowWindow(GuidanceWindow):
 
 
 def follow_lines(r, previous, budget=None, *, materials_only=False):
-    if budget is not None and r["status"] == "继续":
+    if budget is not None and r["status"] in ("继续", "可收手", "可选精修"):
         cost = r.get("total") if r.get("total") is not None else r.get("materials")
+        if "click_chaos" in r:
+            cost = r["click_chaos"]
         if cost is not None and cost > budget:
             r = {
                 **r,
                 "status": "停手",
                 "currencies": [],
-                "reason": f"剩余期望花费至少 {cost:,.2f} 混沌石，超过你填写的 {budget:g} 混沌石。",
+                "reason": f"本次材料需要 {cost:,.2f} 混沌石，超过剩余预算 {budget:g}。"
+                if "click_chaos" in r
+                else f"剩余期望花费至少 {cost:,.2f} 混沌石，超过你填写的 {budget:g} 混沌石。",
             }
     lines = [("heading", r["status"]), ("body", r["reason"])]
     if cur := r.get("currencies"):
@@ -497,6 +523,10 @@ def follow_lines(r, previous, budget=None, *, materials_only=False):
                 + ("、".join(g for g in r["goals"] if g not in r["matched"]) or "无"),
             )
         )
+    if r["status"] != "停手":
+        if r.get("gate"):
+            lines.extend(gate_lines(r["gate"]))
+        lines.extend(finish_lines(r.get("finish", [])))
     if previous is not None and "mods" in r:
         mods = r["mods"]
         for title, a, b in (("新增", mods, previous), ("移除", previous, mods)):
@@ -509,35 +539,32 @@ def follow_lines(r, previous, budget=None, *, materials_only=False):
         lines.append(
             (
                 "body",
-                "本件做到成功或停手，平均还需 "
-                + "、".join(f"{tw_name(k)} × {v:,.2f}" for k, v in r["this_item"].items())
-                + "。",
+                "本件做到成功或停手，平均还需 " + _material_list(r["this_item"]) + "。",
             )
         )
     if r.get("expected_units"):
         lines.append(
             (
                 "body",
-                "剩餘平均用量  "
-                + "、".join(f"{tw_name(k)} × {v:,.2f}" for k, v in r["expected_units"].items()),
+                "剩餘平均用量  " + _material_list(r["expected_units"]),
             )
         )
-    if "units" in r:
+    if "units" in r and not r.get("single_item"):
         lines.append(("title", "从现在做到一件达标装备，含失败重试"))
-        lines.append(("body", "、".join(f"{tw_name(k)} × {v:,.2f}" for k, v in r["units"].items())))
+        lines.append(("body", _material_list(r["units"])))
         if r.get("replacements"):
             lines.append(("body", f"预计还需 {r['replacements']:,.2f} 件同起点底材。"))
-        if r.get("missing"):
+        if not materials_only and r.get("missing"):
             lines.append(("body", "缺少行情：" + "、".join(map(tw_name, r["missing"]))))
     if not materials_only and r.get("total") is not None:
         lines.append(("title", f"预计还需 {r['total']:,.2f} 混沌石"))
-    elif r.get("materials") is not None:
+    elif not materials_only and r.get("materials") is not None:
         lines.append(
             ("body", f"材料约 {r['materials']:,.2f} 混沌石。填入同起点单价可计入换底费用。")
         )
     if r.get("note"):
         lines.append(("body", r["note"]))
-    if "budget_spend" in r:
+    if not materials_only and "budget_spend" in r:
         lines.append(("body", f"从现在做到达标或停手，平均还需 {r['budget_spend']:,.2f} 混沌石。"))
     if r["status"] == "停手":
         lines.append(("body", "本件停止投入。"))

@@ -485,8 +485,8 @@ def default_curated_recipes() -> list[CraftRecipeSpec]:
                 ),
             ],
             notes=(
-                "Perfect Augmentation (floor=70) culls every Boots_int prefix except 35% MS "
-                "(w=1000) and Hybrid ES/Stun (w=1000), yielding a 50.0% 35% MS hit rate!"
+                "After a suffix opener, Perfect Augmentation rolls a prefix. "
+                "The top eligible tier of each prefix type remains in the pool."
             ),
         ),
         # 2. LOW/MID BUDGET: 2-Socket ES Boots Deterministic 30% MS + 60% Augment Effect
@@ -1104,7 +1104,7 @@ def default_curated_recipes() -> list[CraftRecipeSpec]:
             stages=[
                 CraftStageSpec(
                     kind="magic_opener",
-                    description="Roll +2 All Spell Skills (req_lvl=41 — use basic floor=1 orbs!)",
+                    description="Roll +2 All Spell Skills with basic Transmutation or Augmentation",
                     lever="Orb of Transmutation",
                     secondary_lever="Orb of Augmentation",
                     target_mod="GlobalSpellGemsLevel2",
@@ -1129,8 +1129,8 @@ def default_curated_recipes() -> list[CraftRecipeSpec]:
                 ),
             ],
             notes=(
-                "Anti-trap: +2 All Spell Skills on Focus is req_lvl=41, so Greater/Perfect "
-                "Transmutation (floor 55/70) has 0.0% hit probability! Basic orbs hit cleanly."
+                "+2 All Spell Skills is the top eligible tier on this Focus. Greater and "
+                "Perfect currency can also roll it under the minimum modifier level exception."
             ),
         ),
         # 11. HIGH BUDGET: Fractured Galvanic Wand 6-Mod Mirror-Tier

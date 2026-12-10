@@ -113,6 +113,12 @@ def test_tiered_basic_orb_floors_and_gnawed_bone_ilvl_cap(engine: ModPoolEngine)
         normal_st, set(t1_spell.matching_mod_ids), "Perfect Orb of Transmutation"
     ).hit_probability
     assert 0.0 < p_basic < p_greater < p_perfect
+    assert engine.resolve_lever("Greater Orb of Transmutation").min_mod_level_floor == 44
+    assert engine.resolve_lever("Greater Orb of Augmentation").min_mod_level_floor == 44
+    low_base = CraftingState(base=attuned, ilvl=69, rarity=ItemRarity.NORMAL)
+    assert not engine.evaluate_action(
+        low_base, set(t1_spell.matching_mod_ids), "Perfect Orb of Transmutation"
+    ).eligible_pool_weight
 
     # Perfect Transmutation (floor=70) culls ilvl-1 IncreasedMana1 completely
     assert (

@@ -639,6 +639,9 @@ def _to_item_upgrade_diff(
 
     return ItemUpgradeDiff(
         equipment_slot=str(raw.get("targetSlot") or "Unknown"),
+        warnings=list(raw.get("warnings") or []),
+        movement_speed_delta=100
+        * (float(after.get("MovementSpeedMod") or 0) - float(before.get("MovementSpeedMod") or 0)),
         candidate_label=str(label) if label else None,
         candidate_item_text=item_text,
         price_exalted=price_exalted,

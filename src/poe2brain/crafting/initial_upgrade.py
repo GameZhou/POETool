@@ -3,6 +3,7 @@
 
 import math
 
+from poe2brain.crafting.checkpoints import describe_steps
 from poe2brain.crafting.equipped import _mid_roll, _shape, _targets, _tier_plan
 from poe2brain.crafting.equipped_budget import equipped_budget
 from poe2brain.crafting.planner import PriceBook
@@ -169,6 +170,13 @@ def recommend(pool, state, options, code, objective):
         targets=[labels[g.mod_id] for g in goals],
         follow=follow,
         budget=budget,
-        steps=[{**step, "removed": labels.get(step.get("removed"), "")} for step in steps],
+        steps=[
+            {**step, "removed": labels.get(step.get("removed"), ""), "guide": details}
+            for step, details in zip(
+                steps,
+                describe_steps(pool, state, steps, specs, options, follow["protected"]),
+                strict=True,
+            )
+        ],
     )
     return result

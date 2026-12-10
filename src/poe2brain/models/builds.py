@@ -396,6 +396,7 @@ class CharacterTimelineReport(Poe2Model):
 
 class ItemUpgradeDiff(Poe2Model):
     equipment_slot: str
+    warnings: list[str] = Field(default_factory=list)
     candidate_label: str | None = None
     candidate_item_text: str | None = None
     price_exalted: float | None = None
@@ -419,6 +420,7 @@ class ItemUpgradeDiff(Poe2Model):
     mana_delta: float = 0.0
     spirit_unreserved_delta: int = 0
     phys_max_hit_delta: float = 0.0
+    movement_speed_delta: float = 0.0
     elemental_max_hit_delta: float = 0.0
     chaos_max_hit_delta: float = 0.0
     resist_deltas: dict[str, float] = Field(default_factory=dict)

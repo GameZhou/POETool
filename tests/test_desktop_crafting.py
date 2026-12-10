@@ -18,30 +18,14 @@ GOALS = [
 
 
 @pytest.fixture(autouse=True)
-def api_quotes(tmp_path, monkeypatch):
-    # Seed only the isolated test cache so the native worker exercises its real
-    # market-loading entry point without the network or a player's saved prices.
-    from poe2brain.crafting.planner import DEFAULT_CRAFTING_PRICES_EX
-    from poe2brain.http import get_cached_json
-    from poe2brain.trade.craft_market import LEAGUES
-
+def offline_cache(tmp_path, monkeypatch):
     monkeypatch.setenv("POE2BRAIN_CACHE_DIR", str(tmp_path))
-    name = "Fixture League"
-    with WorkshopPool() as p:
-        prices = {lv.name: DEFAULT_CRAFTING_PRICES_EX.get(lv.name, 10.0) for lv in p.list_levers()}
-    prices.update({"Exalted Orb": 1.0, "Chaos Orb": 20.0})
-    get_cached_json(LEAGUES, fetcher=lambda: {"result": [{"id": name, "realm": "poe2"}]})
-    get_cached_json(
-        "desktop-crafting-quotes-v1",
-        params={"league": name},
-        fetcher=lambda: {
-            "league": name,
-            "prices": prices,
-            "ex_per_chaos": 20.0,
-            "source": "test",
-            "fetched_at": "2026-11-27T16:00:00+00:00",
-        },
-    )
+
+    def deny_network(*_args, **_kwargs):
+        pytest.fail("crafting must work offline")
+
+    monkeypatch.setattr("socket.getaddrinfo", deny_network)
+    monkeypatch.setattr("socket.socket.connect", deny_network)
 
 
 def request(**overrides):
@@ -57,7 +41,7 @@ def request(**overrides):
 
 
 def test_update_uses_only_initial_slots_and_freezes_fractured_affix(monkeypatch):
-    from poe2brain.crafting import initial_upgrade, workshop
+    from poe2brain.crafting import initial_upgrade
 
     def inspect_input(pool, state, options, code, objective):
         assert code == "loaded" and objective == "ehp"
@@ -65,7 +49,6 @@ def test_update_uses_only_initial_slots_and_freezes_fractured_affix(monkeypatch)
         return {"initial_upgrade": True}
 
     monkeypatch.setattr(initial_upgrade, "recommend", inspect_input)
-    monkeypatch.setattr(workshop, "load_market", lambda *_: pytest.fail("unexpected market access"))
     data = request(
         mode="initial_upgrade",
         objective="ehp",
@@ -134,10 +117,49 @@ def test_full_six_affix_route_and_one_click_odds():
     plan = calculate(request(target=GOALS))
     assert plan["complete"] and len(plan["steps"]) == 6
     assert {s["goal"] for s in plan["steps"]} == set(plan["targets"])
-    assert all(0 < s["chance"] <= 1 and s["cost"] > 0 for s in plan["steps"])
+    assert all(0 < s["chance"] <= 1 and s["currencies"] for s in plan["steps"])
     odds = calculate(request(target=GOALS, mode="odds"))
     assert odds["odds"] and all(odds["effects"].values())
     assert list(sections("craft plan", plan)) and list(sections("craft odds", odds))
+
+
+def test_amulet_instructions_without_market(monkeypatch):
+    from poe2brain.knowledge.tw_names import tw_name
+
+    monkeypatch.setenv("POE2BRAIN_DESKTOP_RULES", "1.0-preview")
+    targets = [
+        "AbyssModAmuletAmanamuPrefixArmourFromEquippedBody",
+        "IncreasedLife7",
+        None,
+        "CriticalStrikeChance6",
+        "GlobalSpellGemsLevel3",
+        None,
+    ]
+    data = calculate(request(base="Metadata/Items/Amulets/FourAmuletB1c", target=targets))
+    assert data["complete"] and "expected_chaos" not in data
+    screen = next(r for r in data["routes"] if r["method"] == "screen")
+    assert screen["units"]["Omen of Light"] == pytest.approx(screen["units"]["Orb of Annulment"])
+    assert screen["units"]["Preserved Collarbone"] == pytest.approx(
+        1 + screen["units"]["Omen of Light"]
+    )
+    lines = sections("craft plan", {**data, "routes": [screen]})
+    steps = []
+    for tag, text in lines:
+        if tag == "recipe_step":
+            steps.append({})
+        if tag.startswith("recipe_"):
+            steps[-1][tag] = text
+    assert (
+        len(steps) == 5 and "82" in steps[0]["recipe_base"] and "0 條" in steps[0]["recipe_check"]
+    )
+    assert "T3" in steps[1]["recipe_pass"] and "1/4" in steps[1]["recipe_state"]
+    assert "換相同白底" in steps[1]["recipe_branch"]
+    assert "若這一步改出" in steps[2]["recipe_branch"]
+    assert tw_name("Omen of Dextral Annulment") in steps[2]["recipe_branch"]
+    assert "3/4" in steps[3]["recipe_state"] and "後綴 2/2" in steps[3]["recipe_state"]
+    assert "先啟用" in steps[4]["recipe_action"] and "靈魂之井" in steps[4]["recipe_action"]
+    assert "收手" in steps[4]["recipe_stop"] and "4/4" in steps[4]["recipe_state"]
+    assert tw_name("Omen of Light") in steps[4]["recipe_branch"]
 
 
 def test_blocked_families_and_equipment_limits():
@@ -210,6 +232,7 @@ def test_multi_outcome_essence_has_no_invented_odds():
     assert "Lesser Essence of the Infinite" in report["unknown_odds"]
     plan = calculate(req)
     assert plan["complete"] and plan["steps"][0]["chance"] is None
+    assert plan["units"] is None and plan["routes"][0]["once"]
     assert list(sections("craft plan", plan))
     upgraded = calculate(
         request(
@@ -298,10 +321,118 @@ def test_crafting_form_search_selection_and_worker():
             root.update()
             time.sleep(0.02)
         assert root.last_data and root.last_data.get("complete"), root.last_data
-        assert root.last_data["expected_chaos"] > 0
-        assert root.last_data["market"]["league"] == "Fixture League"
+        assert root.last_data["units"] and "market" not in root.last_data
+        assert "平均做成一件" in root.output.get("1.0", "end")
+        text = root.output
+        assert text.tag_ranges("recipe_pass") and text.tag_ranges("step_chance")
+        assert text.tag_ranges("material_row")
+        action = text.tag_ranges("recipe_action")[:2]
+        text.tag_add("sel", *action)
+        report = text.get("1.0", "end")
+        assert not hasattr(form, "league_box")
+        root.geometry("920x720")
+        root.update()
+        assert text.get("1.0", "end") == report and text.tag_ranges("sel") == action
+        split = root.work_area
+        _, y = split.sash_coord(0)
+        report_height = root.report_panel.winfo_height()
+        split.event_generate("<ButtonPress-1>", x=12, y=y + 2)
+        split.event_generate("<B1-Motion>", x=12, y=y - 28)
+        split.event_generate("<ButtonRelease-1>", x=12, y=y - 28)
+        root.update()
+        assert root.report_panel.winfo_height() == report_height + 30
+        root.set_settings(False)
+        root.update()
+        root.set_settings(True)
+        root.update()
+        assert root.report_panel.winfo_height() == report_height + 30
+        assert root.last_data["complete"] and form.payload()["target"][3] == "Intelligence8"
         root.selector.current(1)
         root.select_action()
         assert root.craft_form.payload()["target"][3] == "Intelligence8"
+    finally:
+        root.close()
+
+
+def test_crafting_layout_recovers_from_invalid_preferences(tmp_path):
+    from poe2brain.desktop_split import load_craft_layout, save_craft_layout
+
+    path = tmp_path / "desktop-crafting-layout.json"
+    path.write_text("{", encoding="utf-8")
+    assert load_craft_layout() == {}
+    save_craft_layout(
+        {
+            "workspace": {"horizontal": 0.58, "vertical": True},
+            "positions": {"vertical": -1},
+            "heights": {"horizontal": 420, "vertical": "150"},
+            "window": {"width": None, "height": 720},
+        }
+    )
+    assert load_craft_layout() == {
+        "workspace": {"horizontal": 0.58},
+        "positions": {},
+        "heights": {"horizontal": 420},
+    }
+
+
+def test_crafting_layout_restored_on_reopen(monkeypatch):
+    import tkinter as tk
+
+    from poe2brain.desktop import Workshop
+    from poe2brain.desktop_split import load_craft_layout
+
+    monkeypatch.setattr(Workshop, "_open_startup_guide_if_needed", lambda self: None)
+    try:
+        root = Workshop(open_crafting=True)
+    except tk.TclError as exc:
+        pytest.skip(f"Tk display unavailable: {exc}")
+
+    def drag_sash(split, distance):
+        x, y = split.sash_coord(0)
+        wide = split.direction == "horizontal"
+        start = {"x": x + 2 if wide else 12, "y": 12 if wide else y + 2}
+        end = {**start}
+        end["x" if wide else "y"] += distance
+        split.event_generate("<ButtonPress-1>", **start)
+        split.event_generate("<B1-Motion>", **end)
+        split.event_generate("<ButtonRelease-1>", **end)
+        root.update()
+
+    def sizes():
+        outer = root.work_area
+        inner = root.craft_form.affix_split
+        return (
+            root.winfo_width(),
+            root.winfo_height(),
+            outer.sash_coord(0),
+            inner.sash_coord(0),
+            inner.winfo_height(),
+        )
+
+    try:
+        root.geometry("900x740")
+        root.update()
+        outer = root.work_area
+        inner = root.craft_form.affix_split
+        drag_sash(outer, 19)
+        drag_sash(inner, -17)
+        grip = root.craft_form.affix_grip
+        grip.event_generate("<ButtonPress-1>", x=12, y=2)
+        grip.event_generate("<B1-Motion>", x=12, y=32)
+        grip.event_generate("<ButtonRelease-1>", x=12, y=32)
+        root.update()
+        saved = load_craft_layout()
+        assert saved["workspace"][outer.direction] == outer.positions[outer.direction]
+        assert saved["positions"][inner.direction] == inner.positions[inner.direction]
+        assert saved["heights"][inner.direction] == inner.winfo_height()
+        root.geometry("900x750")
+        root.update()
+        before = sizes()
+    finally:
+        root.close()
+    root = Workshop(open_crafting=True)
+    try:
+        root.update()
+        assert sizes() == before
     finally:
         root.close()

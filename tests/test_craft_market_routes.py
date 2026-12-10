@@ -38,16 +38,6 @@ def test_absorption_includes_failed_clicks_and_all_recovery_branches():
     assert absorption_values([(1, 0.0, {0: 1.0})]) is None
 
 
-def market(prices):
-    return {
-        "league": "Test",
-        "ex_per_chaos": 5.0,
-        "prices": prices,
-        "source": "fixture",
-        "fetched_at": "2026-11-27T10:00:00+00:00",
-    }
-
-
 def craft(**kw):
     return {
         "base": WAND,
@@ -60,31 +50,75 @@ def craft(**kw):
     }
 
 
-def test_exact_one_affix_cost_and_market_sensitive_ranking(monkeypatch):
-    prices = {"Exalted Orb": 1.0, "Orb of Annulment": 3.0}
-    monkeypatch.setattr(workshop, "load_market", lambda _: market(prices))
-    d = workshop.calculate(craft())
-    p = d["routes"][0]["steps"][0]["chance"]
-    assert d["expected_chaos"] == pytest.approx((1 + (1 - p) * 3) / p / 5)
-    prices["Perfect Exalted Orb"] = 0.01
-    d = workshop.calculate(craft(budget=True))
-    totals = [r["expected_chaos"] for r in d["routes"]]
-    assert len(totals) >= 2 and totals == sorted(totals)
-    assert d["routes"][0]["steps"][0]["currencies"] == ["Perfect Exalted Orb"]
-    assert 0 < d["quantiles"]["p50"] <= d["quantiles"]["p95"]
-    assert list(craft_sections(d))
+@pytest.mark.parametrize("omens", [[], ["Omen of Dextral Exaltation"]])
+def test_expected_units_count_failed_clicks_and_repairs(monkeypatch, omens):
+    monkeypatch.setattr(workshop.PolicyCosts, "chaos_repair", lambda self, ids: None)
+    monkeypatch.setattr(
+        workshop.CraftingPlanner,
+        "_candidate_action_pairs",
+        lambda self, state, targets: [("Exalted Orb", omens)],
+    )
+    result = workshop.calculate(craft())
+    chance = result["steps"][0]["chance"]
+    assert result["routes"][0]["once"] == dict.fromkeys(["Exalted Orb", *omens], 1)
+    assert result["units"] == pytest.approx(
+        {
+            **dict.fromkeys(["Exalted Orb", *omens], 1 / chance),
+            "Orb of Annulment": (1 - chance) / chance,
+        }
+    )
+    assert "market" not in result and "expected_chaos" not in result
+    assert "待报价" not in str(list(craft_sections(result)))
 
 
-def test_missing_quotes_do_not_price_an_unrepeatable_success_path(monkeypatch):
-    monkeypatch.setattr(workshop, "load_market", lambda _: market({"Exalted Orb": 1.0}))
-    d = workshop.calculate(craft())
-    assert d["complete"] and d["expected_chaos"] is None and d["routes"] == []
+def test_isolated_chaos_rerolls_consume_only_the_reroll_currency(monkeypatch):
+    monkeypatch.setattr(
+        workshop.CraftingPlanner,
+        "_candidate_action_pairs",
+        lambda self, state, targets: [("Exalted Orb", [])],
+    )
+    result = workshop.calculate(craft())
+    units = result["units"]
+    chance = result["steps"][0]["chance"]
+    with workshop.WorkshopPool() as pool:
+        base = pool.bases()[WAND]
+        options = pool.options(base, 82)
+        state = workshop.CraftingState(base, 82, workshop.ItemRarity.RARE)
+        goal = workshop.workshop_target(pool, base, options["Intelligence8"], 82)
+        rows = pool.eligible_pool(
+            state,
+            target_rarity=state.rarity,
+            min_mod_level=pool.resolve_lever("Perfect Chaos Orb").min_mod_level_floor,
+        )
+        hit = sum(w for m, w in rows if m.mod_id in goal.matching_mod_ids) / sum(w for _, w in rows)
+    assert units == pytest.approx({"Exalted Orb": 1, "Perfect Chaos Orb": (1 - chance) / hit})
 
-    def offline(_):
-        raise ConnectionError("offline")
 
-    monkeypatch.setattr(workshop, "load_market", offline)
-    d = workshop.calculate(craft())
-    assert "error" in d["market"] and d["expected_chaos"] is None
-    assert all(s["cost_chaos"] is None for s in d["steps"])
-    assert workshop.calculate(craft(initial=[None] * 5 + ["Intelligence8"]))["expected_chaos"] == 0
+def test_zero_materials_and_one_click_odds():
+    done = workshop.calculate(craft(initial=[None] * 5 + ["Intelligence8"]))
+    assert done["complete"] and done["units"] == {} and not done["steps"]
+    odds = workshop.calculate(craft(mode="odds"))
+    assert odds["odds"] and all(a["once"] and "step_cost_exalted" not in a for a in odds["odds"])
+
+
+def test_policy_shows_required_cleanup_before_reveal():
+    data = workshop.calculate(
+        craft(
+            base="Metadata/Items/Amulets/FourAmuletB1c",
+            rarity="normal",
+            target=[
+                "AbyssModAmuletAmanamuPrefixArmourFromEquippedBody",
+                None,
+                None,
+                None,
+                None,
+                None,
+            ],
+        )
+    )
+    assert data["routes"]
+    assert all(step["cleanup"]["currencies"] == ["Orb of Annulment"] for step in data["steps"][:2])
+    assert data["steps"][-1]["guide"]["matched"] == 1
+    rows = [text for tag, text in craft_sections(data) if tag == "recipe_action"]
+    assert any("雜詞被移除" in text for text in rows)
+    assert data["routes"][0]["once"]["Orb of Annulment"] == 2

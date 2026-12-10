@@ -2,6 +2,7 @@
 """Readable result sections; the UI also exposes the engine's complete JSON."""
 
 import math
+from collections import Counter
 
 from poe2brain.desktop_character import DAMAGE_TYPES, SCENARIOS
 from poe2brain.knowledge.tw_names import keyword_text, tw_name
@@ -646,59 +647,152 @@ def equipped_label(item):
     return " · ".join(filter(None, (_slot_name(item["slot"]), name, term(item["baseName"]))))
 
 
-def _equipped_budget(row, new_base, price_text, league):
+def _materials(names):
+    currency, *omens = names
+    if omens:
+        active = "、".join(f"{term(n)} × 1" for n in omens)
+        return f"先启用 {active}，再用 {term(currency)} × 1"
+    return f"{term(currency)} × 1"
+
+
+def finish_lines(choices):
+    for option in choices:
+        yield (
+            "body",
+            (
+                f"可选精修　{_materials(option['currencies'])}。可移除「"
+                + "、".join(option["removes"])
+                + f"」，单次补中末词 {option['chance']:.2%}。"
+            ),
+        )
+
+
+def _gate_conditions(gate):
+    if gate["accept"]:
+        yield "body", "以下任一條達到所列階級或更高即可。"
+        for label in gate["accept"]:
+            yield "body", label
+    if gate["room"]:
+        slots = "、".join(
+            f"{n} 个{side}"
+            for key, side in (("prefix", "前缀位"), ("suffix", "后缀位"))
+            if (n := gate["slots"][key])
+        )
+        yield (
+            "body",
+            f"升阶也可继续　出了杂词，只要仍为未中目标留足 {slots}，且没有占用同组或封锁生成即可。",
+        )
+
+
+def _gate_alternatives(gate):
+    for choice in gate.get("bone_choices", []):
+        yield (
+            "body",
+            (
+                f"同一件半成品的另一种揭露方式　{_materials(choice['currencies'])}，"
+                f"单次命中 {choice['chance']:.2%}。"
+            ),
+        )
+    if other := gate.get("basic"):
+        yield (
+            "body",
+            (
+                f"也可使用 {term(other['currency'])}，單次過線率為 {other['chance']:.2%}。"
+                "每次操作消耗一顆。"
+            ),
+        )
+        if other["accept"] != gate["accept"]:
+            yield "body", "普通石可留　" + "、".join(other["accept"])
+
+
+def gate_lines(gate):
+    yield from _gate_conditions(gate)
+    yield "body", f"本次过线概率 {gate['chance']:.2%}。"
+    yield from _gate_alternatives(gate)
+
+
+def _checkpoint_notes(row, index, gate):
+    gates = row["checkpoints"]
+    count = row["stop_count"]
+    if len(gate["matched"]) >= count:
+        yield "body", f"已中 {len(gate['matched'])} 條且保留詞仍在，可收手試裝。"
+    if index == 1 and gate["rarity"] == "normal" and gate["chance"] > 0:
+        yield (
+            "body",
+            f"从白底筛到这里，平均 {1 / gate['chance']:.2f} 件底材。首次未过线就放弃这件。",
+        )
+        if len(row.get("opening_branches", [])) > 1:
+            for branch in row["opening_branches"]:
+                if second := branch["next"]:
+                    goal = "、".join(second["accept"]) or "保留目标词位"
+                    action = _materials(second["currencies"])
+                    yield (
+                        "body",
+                        (
+                            f"　若出「{branch['hit']}」，下一步为{action}。"
+                            f"留「{goal}」，单次过线 {second['chance']:.2%}。"
+                        ),
+                    )
+                else:
+                    yield "body", f"　若出「{branch['hit']}」，先收手。"
+    elif gate["chance"] < 1:
+        if gate["rarity"] == "magic" and not gate["room"]:
+            yield "body", "未过线就停止投入这件。"
+        else:
+            yield "body", "未过线先停。把实物贴入「逐步跟做」核对剩余词位及精修条件。"
+    if index == 2 and row.get("magic_pair") is not None:
+        pair = row["magic_pair"]
+        yield (
+            "body",
+            f"固定使用上述蜕变石、增幅石各至多一颗，白底做出两条合格蓝词的概率为 {pair:.2%}。",
+        )
+        if pair > 0:
+            first, second = (term(g["currencies"][0]) for g in gates[:2])
+            yield (
+                "body",
+                (
+                    f"筛到一件双词蓝底，平均用 {first} × {1 / pair:.2f}、"
+                    f"{second} × {gates[0]['chance'] / pair:.2f}。"
+                ),
+            )
+            yield "body", "已有同物等、同基底的合格双词蓝装，可跳过这两步。"
+    if gate["bone"] and 0 < gate["chance"] < 1:
+        p = gate["chance"]
+        yield (
+            "body",
+            (
+                "揭露落空可以收手。若只新增了一条错的褻瀆词，"
+                f"{_materials(['Orb of Annulment', 'Omen of Light'])}定向移除。"
+                f"恢复后重试至命中，平均需 {1 / p:.2f} 次揭露、"
+                f"{(1 - p) / p:.2f} 套移除材料。"
+            ),
+        )
+        yield "body", "左旋、右旋与切削可控制混沌石移除的词。褻瀆专属目标需通过揭露取得。"
+    elif (
+        index == len(gates) and not gate["finish"] and not gate["bone"] and gate["rarity"] == "rare"
+    ):
+        yield (
+            "body",
+            "若最后补词落空，可保留现状。贴入实物后，跟做会比较左旋去前缀、右旋去后缀与切削最低需求等级词的单次用量和命中率。",
+        )
+    yield from finish_lines(gate["finish"])
+    if index < len(gates) and gate["accept"]:
+        yield "body", f"下步示例按「{gate['example']}」计算。其他合格结果可贴入跟做重算。"
+
+
+def _equipped_budget(row):
     budget = row.get("budget") or {}
     if not budget or "unavailable" in budget:
-        yield "body", budget.get("unavailable", "此路线的失败重试预算尚未计算。")
+        yield "body", budget.get("unavailable", "此路線的重試用量尚未計算。")
         return
 
     def amount(value):
         return f"{value:.3g}" if 0 < value < 0.01 else _number(value)
 
     success = budget["success"]
-    yield (
-        "body",
-        (
-            f"单件做到目标的概率 {amount(success * 100)}%    "
-            f"做到一件平均需要 {amount(1 / success)} 件同起点装备"
-        ),
-    )
-    units = "、".join(f"{term(k)} × {amount(n)}" for k, n in budget["units"].items())
-    yield "body", "做到一件的平均通货用量（含失敗重試）    " + units
-    count = budget["replacements"] + int(new_base)
-    if "expected_chaos" not in budget:
-        yield "body", f"另需同起點底材（平均）    {amount(count)} 件"
-    else:
-        total = budget["expected_chaos"]
-        if total is not None:
-            yield "body", f"{league} · 平均通货费 {amount(total)} 混沌石等值"
-            if count:
-                try:
-                    price = float(price_text)
-                    valid = (
-                        price >= 0 and math.isfinite(price) and math.isfinite(total + count * price)
-                    )
-                except (ValueError, TypeError):
-                    valid = False
-                if valid:
-                    yield "body", f"含补件的平均总花费    {amount(total + count * price)} 混沌石"
-                else:
-                    yield (
-                        "body",
-                        (
-                            f"总预算另加 {amount(count)} × 同起点装备单价。"
-                            "上方可填每件的混沌石价格。"
-                            if not price_text
-                            else "补件单价请输入大于或等于零的有限数值。"
-                        ),
-                    )
-        elif budget["missing_quotes"]:
-            yield (
-                "body",
-                "缺少报价，暂无法折算总价：" + "、".join(map(term, budget["missing_quotes"])),
-            )
-        elif budget.get("expected_ex") is not None:
-            yield "body", f"平均通货费 {amount(budget['expected_ex'])} 崇高石，混沌石汇率暂缺。"
+    yield "body", f"从这件起步，在停手前做齐本档目标的概率 {amount(success * 100)}%。"
+    units = "、".join(f"{term(k)} × {amount(n)}" for k, n in budget["per_attempt"].items())
+    yield "body", "本件从开工到收手的平均用量　" + units
     if budget["policy"] == "chaos":
         locked = "、".join(budget["protected"])
         if locked:
@@ -718,20 +812,34 @@ def _equipped_budget(row, new_base, price_text, league):
             yield "body", f"第 {stage} 步未命中    用 {tools} 去掉新增错词缀，恢复后重试该步。"
         yield (
             "body",
-            ("其余偏离所列移除或命中条件的结果，停止并换同起点装备重做。平均用量已包含重試。"),
+            "其余结果偏离指定移除或命中条件时，先停手并核对实物。",
         )
 
 
 def equipped_sections(item, plan, names, price_text=""):
     yield "heading", equipped_label(item)
     yield "body", f"物品等级 {item.get('itemLevel') or '未知'}"
-    if plan.get("reason"):
+    search = plan.get("search")
+    if search is not None and plan.get("reason"):
+        yield "body", f"身上的{term(item['baseName'])}{plan['reason']}，另选同部位底材制作。"
+    elif plan.get("reason"):
         yield "title", "制作另一件同基底装备"
-        yield "body", f"{plan['reason']}。以下从同物等的普通白底开始，保留身上的装备。"
+        yield (
+            "body",
+            f"开工底子　{term(item['baseName'])}，物品等级 {item['itemLevel']}，可制作的白装。"
+            f"另做一件的原因是{plan['reason']}。",
+        )
         yield "body", "达成目标后，把候选装放入 PoB2 比较整件 DPS、抗性与生存，再决定是否换装。"
-    elif "caps" in plan:
+    elif "caps" in plan and search is None:
         p, s = plan["caps"]
-        yield "body", f"从身上这件开始    前缀 {plan['prefix']}/{p}    后缀 {plan['suffix']}/{s}"
+        rarity = {"NORMAL": "白装", "MAGIC": "蓝装", "RARE": "黄装"}.get(
+            item["rarity"], item["rarity"]
+        )
+        yield (
+            "body",
+            f"开工底子　身上的{term(item['baseName'])}，物品等级 {item['itemLevel']}，{rarity}。"
+            f"前缀 {plan['prefix']}/{p}，后缀 {plan['suffix']}/{s}。",
+        )
     for m in item.get("mods") or []:
         if m["kind"] == "explicit":
             yield "body", ("破裂 · " if m.get("fractured") else "") + _affix(m["text"])
@@ -744,57 +852,192 @@ def equipped_sections(item, plan, names, price_text=""):
         return
     metric_key = "full_dps_delta" if plan["metric"] == "FullDPS" else "total_ehp_delta"
     tiers = ("简单", "中等", "复杂")
-    tested = [(tier, row["diff"]) for tier, row in zip(tiers, plan["plans"], strict=True)
-              if row.get("diff")]
+    if search is not None:
+        yield (
+            "body",
+            (
+                f"按当前物等筛过同类底材 {search['bases']} 种，"
+                f"对入围底材完成 {search['combinations']} 个底子与目标词组合的换装试算。"
+            ),
+        )
+    routes = list(zip(tiers, plan["plans"], strict=True))
+    if alt := plan.get("alternative"):
+        routes.insert(alt["level"], ("提高成品收益", alt))
+    tested = [(tier, row["diff"]) for tier, row in routes if row.get("diff")]
     if tested:
         best, change = max(tested, key=lambda t: t[1][metric_key])
-        yield "title", (
-            f"已试算路线中，{best}档的目标指标提升最大" if change[metric_key] > 0
-            else "建议保留身上这件，已试算的成品未提高目标指标"
+        yield (
+            "title",
+            (
+                f"已试算路线中，「{best}」的目标指标提升最大"
+                if change[metric_key] > 0
+                else "建议保留身上这件，已试算的成品未提高目标指标"
+            ),
         )
-        model = "替代基底按零品质、空符文槽估算。" if plan.get("reason") else ""
-        yield "body", "PoB2 按所列成功分支、新词缀中间值与身上整件比较。" + model
-    yield "body", "三檔獨立起算。每檔按各自的繼續與停手條件估算材料用量。"
-    for title, row in zip(tiers, plan["plans"], strict=True):
+    if search is not None:
+        if slower := search.get("slower_boots"):
+            yield (
+                "body",
+                (
+                    f"有一组鞋子试装后有效生命 {slower['total_ehp_delta']:+,.0f}，"
+                    f"移动速度却下降 {abs(slower['movement_speed_delta']):g} 个百分点，已排除。"
+                ),
+            )
+        if risk := search.get("risk"):
+            label = "DPS" if metric_key == "full_dps_delta" else "有效生命"
+            yield (
+                "body",
+                (
+                    f"直接洗身上这件虽可能提升 {label} {risk['gain']:+,.0f}，"
+                    f"这条路线的达标率仅 {risk['success']:.2%}，"
+                    f"误删保留词的风险达 {risk['loss']:.2%}，建议跳过。"
+                ),
+            )
+        if not tested:
+            yield "title", "保留现装"
+            yield (
+                "body",
+                "已核算的路线没有同时通过换装收益和制作风险筛选。"
+                "工坊同时检查 DPS、有效生命、穿戴需求、精魂与鞋子的移动速度。",
+            )
+            return
+        yield (
+            "body",
+            (
+                "PoB2 用目标阶级的区间起点试装，替代底材按零品质、空符文槽计算。"
+                "固定词采用开工指定值，未特别指定时取区间起点。升阶时顺带出的词不计收益。"
+            ),
+        )
+        yield "body", "每檔優先保住已有目標詞，再比較做成一件平均需要幾個材料、幾件底材。"
+    else:
+        yield "body", "可按愿意投入的通货选择其中一档。"
+    for title, row in routes:
         yield "title", title
+        if search is not None and not row["steps"]:
+            yield "body", "此档没有通过整件换装试算的制作方案，保留现装。"
+            continue
+        if row.get("base_name"):
+            origin = "可制作的白装" if row["replacement"] else "身上这件"
+            yield "body", f"开工底子　{term(row['base_name'])}，物等 {row['ilvl']}，{origin}。"
+            if allowed := row.get("allowed_implicits"):
+                metric = "DPS" if metric_key == "full_dps_delta" else "有效生命"
+                gains = row["implicit_gains"]
+                yield (
+                    "body",
+                    "挑底时核对固定词　"
+                    + "；".join(
+                        f"{_affix(stat)} → {metric} {gains[stat]:+,.0f}" for stat in allowed
+                    ),
+                )
+            else:
+                for implicit in row.get("required_implicits", []):
+                    yield (
+                        "body",
+                        "挑底时核对固定词　" + "、".join(_affix(s) for s in implicit.splitlines()),
+                    )
         if row["targets"]:
             yield "body", "目标    " + "；".join(row["targets"])
         if not row["steps"]:
-            yield "body", (
-                "建议停手。此档未找到保留指定词缀的可行步骤。"
-                if row["targets"] else "建议停手。此档未找到能保留关键词缀并达成新目标的路线。"
+            yield (
+                "body",
+                (
+                    "建议停手。此档未找到保留指定词缀的可行步骤。"
+                    if row["targets"]
+                    else "建议停手。此档未找到能保留关键词缀并达成新目标的路线。"
+                ),
             )
             continue
-        yield from _equipped_budget(row, bool(plan.get("reason")), price_text, plan.get("league"))
         if diff := row.get("diff"):
-            yield "body", (
-                f"成品试算    DPS {diff['full_dps_delta']:+,.0f}    "
-                f"有效生命 {diff['total_ehp_delta']:+,.0f}    "
-                f"物理单次承伤 {diff['phys_max_hit_delta']:+,.0f}    "
-                f"可用精魂 {diff['spirit_unreserved_delta']:+d}"
+            required = row.get("required_implicits") or []
+            if row.get("allowed_implicits") and required:
+                yield (
+                    "body",
+                    "以下成品和半成品按固定词 " + "、".join(map(_affix, required)) + " 试算。",
+                )
+            yield (
+                "body",
+                (
+                    f"成品试算    DPS {diff['full_dps_delta']:+,.0f}    "
+                    f"有效生命 {diff['total_ehp_delta']:+,.0f}    "
+                    f"物理单次承伤 {diff['phys_max_hit_delta']:+,.0f}    "
+                    f"可用精魂 {diff['spirit_unreserved_delta']:+d}"
+                ),
             )
             labels = {"fire": "火", "cold": "冰", "lightning": "电", "chaos": "混沌"}
             resist = [f"{labels[k]}抗 {v:+g}%" for k, v in diff["resist_deltas"].items() if v]
             if resist:
                 yield "body", "    " + "    ".join(resist)
+            for warning in diff.get("warnings", []):
+                if warning.startswith("Insufficient Spirit"):
+                    amount = warning.partition("= ")[2].rstrip(")")
+                    yield "body", f"换装后可用精魂为 {amount}。收益按存档中已启用的技能试算。"
         else:
             yield "body", "这条路线尚无可核实的整件换装数值，请在 PoB2 试装后决定。"
         if row["keep"]:
             yield "body", "希望保留    " + "；".join(row["keep"])
-        if (row.get("budget") or {}).get("policy") == "chaos":
-            yield "body", "一种达标顺序（预算也包含其他达标顺序及中间的错词缀）"
-        for index, step in enumerate(row["steps"], 1):
-            currency, *omens = step["currencies"]
-            action = ("先启用" + "、".join(map(term, omens)) + "，再用") if omens else "用"
-            yield "body", f"{index}. {action}{term(currency)}"
-            if step["removed"]:
-                yield "body", "    需要移除    " + step["removed"]
-            if step["example"]:
-                yield "body", "    命中后继续    " + step["example"]
-            chance = step["chance"]
-            odds = f"本步所列分支 {chance:.2%}" if chance is not None else "本步分支概率未知"
-            risk = f"    误删保留词缀 {step['loss']:.1%}" if step["loss"] else ""
-            yield "body", f"    {odds}{risk}"
+        usage = row.get("fixed_order_usage") or row.get("budget") or {}
+        if opening := row.get("opening_cost"):
+            usage = {
+                "units": Counter(opening["units"]) + Counter(opening["finish_units"]),
+                "bases": opening["bases"],
+            }
+            yield "body", "下列平均值按開頭每次加入任一缺少目標、雜詞換底計算。"
+        elif row.get("fixed_order_usage"):
+            yield "body", "下列平均值按示例順序命中、可復原時重試計算。改走其他順序時用量會不同。"
+        yield from _material_summary({**usage, "steps": row["steps"], "once": row.get("basket")})
+        if opening := row.get("opening_cost"):
+            end = "可接揭露的底材" if opening["before_bone"] else "目标成品"
+            units = "、".join(f"{term(k)} × {n:.2f}" for k, n in opening["units"].items())
+            yield (
+                "body",
+                (
+                    f"若开头每颗只留新目标词，任意合法顺序都算，杂词就停，筛出一件{end}的概率为 "
+                    f"{opening['chance']:.2%}。平均用合格白底 {opening['bases']:.2f} 件、"
+                    f"{units}。"
+                ),
+            )
+            if opening["before_bone"]:
+                yield (
+                    "body",
+                    "已有对应黄底可直接跳到揭露，省去上面列出的筛底材料。",
+                )
+                units = "、".join(
+                    f"{term(k)} × {n:.2f}" for k, n in opening["finish_units"].items()
+                )
+                yield "body", f"从合格黄底继续，若每次揭露落空均定向移除再试，平均另用　{units}。"
+        if prepared := row.get("prepared"):
+            if prepared.get("minimum") != prepared["mods"]:
+                yield "body", "挑半成品的词阶门槛　" + "；".join(prepared["minimum"])
+            yield (
+                "body",
+                (
+                    f"也可以从物等 {row['ilvl']} 的{term(row['base_name'])}黄装接做。"
+                    f"示例半成品有 {prepared['prefix']} 前缀、{prepared['suffix']} 后缀："
+                    + "；".join(prepared["mods"])
+                    + "。"
+                ),
+            )
+            if partial := row.get("before_finish_diff"):
+                yield (
+                    "body",
+                    (
+                        "按所列半成品的词阶取区间起点，"
+                        f"最后一步之前已是 DPS {partial['full_dps_delta']:+,.0f}、"
+                        f"有效生命 {partial['total_ehp_delta']:+,.0f}。"
+                    ),
+                )
+                if row.get("can_stop_before_finish"):
+                    yield "body", "這件半成品已通過換裝試算，可以在這裡收手。"
+        if row.get("checkpoints"):
+            if diff and diff[metric_key] <= 0:
+                yield "body", "这条示例成品没有提高当前角色的目标指标，为了换装建议在开工前收手。"
+            yield (
+                "body",
+                f"命中 {row['stop_count']}/{len(row['targets'])} 條且保留詞仍在，可收手試裝。",
+            )
+        else:
+            yield from _equipped_budget(row)
+        yield from route_steps(row["steps"], row=row)
 
 
 def _equipped_prompt(report):
@@ -922,8 +1165,12 @@ def _character_sections(report):
             "have you crit recently": "你近期造成暴擊",
         }
         reasons = (str(f.get("reason") or f["flag"]).strip() for f in flags)
-        yield "body", "移除的條件    " + "、".join(
-            condition_labels.get(reason.rstrip("?:").casefold(), reason) for reason in reasons
+        yield (
+            "body",
+            "移除的條件    "
+            + "、".join(
+                condition_labels.get(reason.rstrip("?:").casefold(), reason) for reason in reasons
+            ),
         )
     yield "title", "生存与资源"
     yield (
@@ -974,38 +1221,275 @@ def _character_sections(report):
         yield "body", "本次检查未标出风险。"
 
 
-def chaos_amount(value):
-    if value is None:
-        return "待报价"
-    if value == 0:
-        return "0 混沌石"
-    if abs(value) < 0.01:
-        return f"{value:.3g} 混沌石"
-    return f"{value:,.2f} 混沌石"
+def _click(names, sequential=False):
+    if sequential or any(not n.startswith("Omen of ") for n in names[1:]):
+        return "先使用" + "，再使用".join(map(tw_name, names))
+    currency, *omens = names
+    if omens:
+        return "先啟用" + "、".join(map(tw_name, omens)) + "，再使用" + tw_name(currency)
+    return "使用" + tw_name(currency)
 
 
-def route_steps(steps):
+def _operation(step, detail):
+    currency = step["currencies"][0]
+    kind = detail.get("kind")
+    click = _click(step["currencies"], step.get("sequential", False))
+    if step.get("sequential"):
+        return "做替換用的詞", click + "。第一下新增一條可被替換的詞，再用第二份材料換成目標詞。"
+    if "Transmutation" in currency:
+        return "篩第一條詞", click + "，將白底升為魔法，檢查新增的第一條詞。"
+    if "Augmentation" in currency:
+        return "補第二條藍詞", click + "，在這件魔法裝備的空位補一條詞。"
+    if "Regal" in currency:
+        return "升稀有、補詞", click + "升為稀有，保留現有詞綴並新增一條。"
+    if kind == "bone" or any(k in currency for k in ("Clavicle", "Rib", "Jawbone", "Collarbone")):
+        reveal = "加上未揭示詞，到靈魂之井查看選項，選到所需詞綴再確認。"
+        if "Omen of Abyssal Echoes" in step["currencies"]:
+            click = _click([n for n in step["currencies"] if n != "Omen of Abyssal Echoes"])
+            reveal = (
+                "加上未揭示詞，到靈魂之井揭示前啟用"
+                + tw_name("Omen of Abyssal Echoes")
+                + "。第一組沒有目標，再重投一次選項。"
+            )
+        return "揭示褻瀆詞", click + reveal
+    if "Exalted" in currency:
+        return "補空詞位", click + "，在稀有裝備的空位新增詞綴。"
+    if "Chaos Orb" in currency:
+        return "洗掉待換詞", click + "，移除一條可洗詞綴，再擲出一條新詞。"
+    if "Annulment" in currency:
+        return "騰出詞位", click + "，核對被移除的是哪一條，再決定是否補詞。"
+    if kind in ("alloy", "perfect_or_corrupted_essence"):
+        return "替換詞綴", click + "。先看可被替換的詞，合金或精髓可能頂掉想保留的詞。"
+    if kind == "essence":
+        return "精髓升稀有", click + "將藍裝升為稀有，核對新增詞綴。"
+    return "製作目標詞", click + "。"
+
+
+def _policy_branches(detail):
+    repairs = {}
+    for branch in detail.get("branches", []):
+        if "hits" in branch:
+            yield (
+                "若改出「" + "、".join(branch["hits"]) + "」，接著" + _click(branch["next"]) + "。"
+            )
+            continue
+        key = (tuple(branch["repair"]), tuple(branch["lost"]), branch["chaos"])
+        repairs.setdefault(key, set()).add(branch["side"])
+    for (names, lost, chaos), sides in repairs.items():
+        side = "詞" if len(sides) == 2 else "前綴" if "prefix" in sides else "後綴"
+        condition = "，同時失去「" + "、".join(lost) + "」" if lost else ""
+        action = _click(names)
+        if chaos:
+            yield f"若新增雜{side}{condition}，只剩這一條可洗時，{action}重洗到命中。"
+        else:
+            yield f"若新增雜{side}{condition}，{action}移除。每點一次核對實物，誤刪好詞便重算。"
+
+
+RECIPE_RARITY = {"normal": "普通", "magic": "魔法", "rare": "稀有"}
+
+
+def _recipe_operations(step, detail):
+    title, operation = _operation(step, detail)
+    operations = [operation]
+    if cleanup := step.get("cleanup"):
+        side = "前綴" if cleanup["side"] == "prefix" else "後綴"
+        action = _click(cleanup["currencies"])
+        end = "重洗至命中目標。" if cleanup["chaos"] else "直到該條雜詞被移除，每次核對留下的詞。"
+        operations.append(f"本列按新增雜{side}接做。{action}{end}")
+    if removed := step.get("removed"):
+        operations.append(f"這一步要移除「{removed}」。")
+    if "Omen of Whittling" in step["currencies"]:
+        operations.append("切削按詞綴需求等級挑選。最低等級若並列，先核對每條候選是否都能接受。")
+    if step.get("loss"):
+        operations.append(f"這次操作誤刪已達標或保留詞的機率 {step['loss']:.2%}。")
+    return title, operations
+
+
+def _recipe_conditions(step, detail, gate):
+    if gate:
+        return [text for _, text in _gate_conditions(gate)]
+    elif detail.get("new"):
+        threshold = (
+            "」或同組更高階。"
+            if any(
+                label.startswith("T") and not label.startswith("T1 ·") for label in detail["new"]
+            )
+            else "」。"
+        )
+        return ["命中「" + "、".join(detail["new"]) + threshold]
+    elif (removed := step.get("removed")) and not step.get("added") and not step.get("example"):
+        return [f"確認「{removed}」已消失，其他要留的詞仍在。"]
+    return [step.get("goal") or step.get("example") or "核對剩餘詞位。"]
+
+
+def _recipe_branches(row, i, step, detail, gate):
+    checks = []
+    for opening in detail.get("openings", []):
+        if following := opening["next"]:
+            keep = "、".join(following["accept"])
+            instruction = f"留「{keep}」" if keep else "核對剩餘詞位"
+            checks.append(
+                f"若這一步改出「{opening['hit']}」，{_click(following['currencies'])}，{instruction}。"
+            )
+    checks.extend(_policy_branches(detail))
+    for side, repair in detail.get("safe_removals", {}).items():
+        which = "前綴" if side == "prefix" else "後綴"
+        if detail["before"] == detail["after"]:
+            next_click = "回到本步重試。"
+        else:
+            next_click = "移除後仍是稀有，填回現有詞重新規劃補詞。"
+        checks.append(
+            f"若只新增一條雜{which}，想保住這件可{_click(repair['currencies'])}移除它。{next_click}"
+        )
+    for side, targets in detail.get("blocked", {}).items():
+        which = "前綴" if side == "prefix" else "後綴"
+        goals = "、".join(targets)
+        checks.append(
+            f"若出雜{which}，留給「{goals}」的詞位便不夠。先停手，定向移除也可能碰到同側已有詞。"
+        )
+    repairs = (row.get("budget") or {}).get("repairs", {})
+    if gate:
+        checks.extend(text for _, text in _checkpoint_notes(row, i, gate))
+    elif tools := repairs.get(str(i), repairs.get(i)):
+        checks.append("若只新增一條錯詞，" + _click(tools) + "。恢復本步開頭的詞位後重試。")
+    elif not any(b.get("repair") for b in detail.get("branches", [])) and (
+        step.get("chance") != 1 or step.get("loss")
+    ):
+        if detail.get("kind") == "bone" and detail.get("clean_bone"):
+            checks.append(
+                "沒有目標可以收手。若只新增一條錯的褻瀆詞，確認它後，"
+                + _click(["Orb of Annulment", "Omen of Light"])
+                + "移除，再從本步重新揭示。"
+            )
+            if (p := step.get("chance")) and detail.get("new"):
+                checks.append(
+                    f"若每次都清除錯詞再試，從這一步起平均揭示 {1 / p:.2f} 次，"
+                    f"另用 {(1 - p) / p:.2f} 套移除材料。"
+                )
+        elif detail.get("before") == "normal" and i == 1:
+            checks.append("未出可留的目標詞就放棄這件，換相同白底重新起手。")
+        elif (row.get("budget") or {}).get("policy") == "chaos":
+            checks.append("保留詞都在才繼續洗。誤刪保留詞就停手。")
+        elif not detail.get("safe_removals") and not detail.get("blocked"):
+            checks.append(
+                "若詞階不足、洗掉好詞或占錯詞位，先停手。將實物詞綴填回初始欄，重算再投入。"
+            )
+    return checks
+
+
+def route_steps(steps, *, row=None):
+    if not steps:
+        return
+    row = row or {}
+    first = steps[0].get("guide", {})
+    if not first and row.get("base") and row.get("rarity") in RECIPE_RARITY:
+        first = {
+            "base": row["base"],
+            "ilvl": row["ilvl"],
+            "before": row["rarity"],
+            "start_mods": row.get("initial", []),
+        }
+    if first:
+        mods = first["start_mods"]
+        base = tw_name(first["base"])
+        operation = (
+            f"準備一件物品等級 {first['ilvl']} 的{RECIPE_RARITY[first['before']]}「{base}」。"
+        )
+        if row.get("replacement") is False:
+            operation = (
+                f"用身上這件物等 {first['ilvl']} 的{RECIPE_RARITY[first['before']]}「{base}」開工。"
+            )
+        checks = []
+        if mods:
+            checks.append("起始顯式詞應為「" + "、".join(mods) + "」。")
+        else:
+            checks.append("顯式詞應為 0 條，基底自帶的固定詞另計。")
+        if row.get("required_implicits"):
+            checks.append("固定詞須符合上方所列的試裝條件。")
+        yield "recipe_step", "準備底材"
+        yield "recipe_base", operation
+        yield "recipe_check", "\n".join(checks)
     for i, step in enumerate(steps, 1):
-        action = (" → " if step.get("sequential") else " + ").join(
-            tw_name(n) for n in step["currencies"]
-        )
-        rate = f"{step['chance']:.3%}" if step["chance"] is not None else "权重未公布"
+        detail = step.get("guide", {})
+        gate = row["checkpoints"][i - 1] if row.get("checkpoints") else None
+        last = i == len(steps)
+        optional = last and (len(steps) > 1 or first.get("start_mods"))
+        title, operations = _recipe_operations(step, detail)
+        chance = gate["chance"] if gate else step.get("chance")
+        probability = "機率未知"
+        if chance is not None:
+            label = "過線率" if gate else "補救分支機率" if step.get("cleanup") else "結果機率"
+            value = f"{chance:.2%}" if gate else f"{chance:.3%}"
+            probability = f"{label} {value[:-1].rstrip('0').rstrip('.')}%"
+        yield "recipe_step", f"{i:02d}　{title}\t{probability}"
+        if optional:
+            yield "recipe_stop", "目前數值已夠用就收手。要追最後一條才繼續。"
+        yield "recipe_action", "\n".join(operations)
+        if keep := detail.get("keep"):
+            yield "recipe_keep", "、".join(keep)
+        conditions = _recipe_conditions(step, detail, gate)
+        if conditions:
+            yield "recipe_pass", "\n".join(conditions)
+        if detail:
+            p, s = detail["counts"]
+            pc, sc = detail["caps"]
+            yield (
+                "recipe_state",
+                (
+                    f"{RECIPE_RARITY[detail['after']]}   前綴 {p}/{pc}   後綴 {s}/{sc}"
+                    f"   目標 {detail['matched']}/{detail['total']}"
+                ),
+            )
+        branches = [text for _, text in _gate_alternatives(gate)] if gate else []
+        branches.extend(_recipe_branches(row, i, step, detail, gate))
+        if not gate and last:
+            branches.extend(
+                text for _, text in finish_lines(detail.get("finish", row.get("finish", [])))
+            )
+        if branches:
+            yield "recipe_branch", "\n".join(branches)
+        if chance is None:
+            yield "recipe_note", "這個結果的權重未公布，無法估算重試次數。"
+        if not gate and (sample := step.get("example")) and sample != step.get("goal"):
+            yield "recipe_sample", sample
+        if last:
+            yield "recipe_done", "指定目標都達標就收手。"
+
+
+def _unit_count(value):
+    return f"{value:.3g}" if 0 < value < 0.01 else _number(value)
+
+
+def _material_list(units):
+    return "、".join(f"{tw_name(k)} × {_unit_count(v)}" for k, v in units.items())
+
+
+def _material_summary(plan):
+    once = plan.get("once")
+    if once is None:
+        once = Counter(n for step in plan["steps"] for n in step["currencies"])
+    units = plan.get("units")
+    names = list(dict.fromkeys([*once, *(units or {})]))
+    if units is None:
+        yield "title", f"示例用料 · {len(names)} 種"
+        yield "body", "按所列步驟走通一次　" + _material_list(once)
+        yield "body", plan.get("unavailable") or "這份路線沒有完整的重試用量，無法估算平均值。"
+        return
+    yield "title", f"通貨與預兆用量 · {len(names)} 種"
+    yield "body", "一次為示例走通的用量，平均做成一件計入失敗與補救。"
+    yield "material_head", "材料\t一次\t平均"
+    for name in names:
         yield (
-            "body",
-            f"{i}. {action}　·　{chaos_amount(step.get('cost_chaos'))}　·　示例分支 {rate}",
+            "material_row",
+            f"{tw_name(name)}\t{once.get(name, 0)}\t{_unit_count(units.get(name, 0))}",
         )
-        yield "body", "　 " + step["goal"]
-        if step["removed"]:
-            yield "body", "　 移除  " + step["removed"]
-        if step["example"] and step["example"] != step["goal"]:
-            yield "body", "　 后续采用  " + step["example"]
-        if step["loss"]:
-            yield "body", f"　 本次操作损失已达标目标的概率  {step['loss']:.2%}"
+    if plan.get("bases"):
+        yield "body", f"另計白底，平均 {_unit_count(plan['bases'])} 件（含起手那件）。"
+    elif plan.get("replacements"):
+        yield "body", f"另需相同起點的底材，平均 {_unit_count(plan['replacements'])} 件。"
 
 
 def craft_sections(data):
-    from datetime import datetime
-
     rarity = {"normal": "普通", "magic": "魔法", "rare": "稀有"}[data["rarity"]]
     yield "heading", f"{data['base']}  ·  物品等級 {data['ilvl']}  ·  {rarity}"
     targets = data["targets"]
@@ -1031,92 +1515,47 @@ def craft_sections(data):
         return
     yield "body", f"初始装备已满足 {data['matched']} / {len(targets)} 项指定目标。"
     if data["matched"] == len(targets):
-        yield "title", "预计总花费  0 混沌石"
-        yield "body", "当前物品已满足所有指定目标。"
+        yield "title", "所需材料 · 0 種"
+        yield "body", "目前裝備已滿足全部指定目標。"
         return
-    market = data["market"]
-    if market.get("error"):
-        yield "error", market["error"]
-    else:
-        stamp = datetime.fromisoformat(market["fetched_at"]).astimezone().strftime("%m-%d %H:%M %Z")
-        yield (
-            "body",
-            (
-                f"{market['league']}  ·  {market['source']}  ·  {stamp}  ·  "
-                f"1 混沌石 ≈ {market['ex_per_chaos']:.3g} 崇高石"
-            ),
-        )
-        if market.get("missing_categories"):
-            yield "body", "行情暂缺分类  " + "、".join(market["missing_categories"])
     if "odds" in data:
-        yield "title", "下一次操作的命中率与市价"
-        for a in data["odds"]:
-            name = " + ".join(tw_name(n) for n in a["action_label"].split(" + "))
-            yield (
-                "body",
-                f"{name}  ·  {a['hit_probability']:.3%}  ·  "
-                f"单次 {chaos_amount(a['step_cost_chaos'])}",
-            )
+        yield "title", "下一次操作的命中率與材料"
+        for action in data["odds"]:
+            once = action.get("once") or Counter(action["action_label"].split(" + "))
+            yield "body", f"{action['hit_probability']:.3%}　每次使用　{_material_list(once)}"
         for name in data.get("unknown_odds", ()):
-            yield "body", f"{tw_name(name)}  ·  可产生目标，分支权重未公布"
+            yield "body", f"{tw_name(name)} × 1　可產生目標，分支權重未公布。"
         if not data["odds"] and not data.get("unknown_odds"):
-            yield "body", "当前状态没有可直接命中目标的操作。"
-    elif data.get("routes"):
-        yield "heading", "最低预计总花费  " + chaos_amount(data["expected_chaos"])
-        yield "body", "从这件装备开始，计入通货、预兆、失败后的补救和重做。已有装备按沉没成本处理。"
-        yield "title", "候选路线 · 按期望总成本升序"
-        for i, r in enumerate(data["routes"], 1):
-            names = " + ".join(tw_name(n) for n in r["steps"][0]["currencies"])
-            yield (
-                "body",
-                f"{i}. {chaos_amount(r['expected_chaos'])}　·　起手 {names}　·　{r['strategy']}",
-            )
-        if data.get("quantiles"):
-            yield "title", "最低成本路线的预算分位数"
-            yield (
-                "body",
-                "　".join(f"{k.upper()} {chaos_amount(v)}" for k, v in data["quantiles"].items()),
-            )
-        elif data.get("quantile_note"):
-            yield "body", data["quantile_note"]
-        for i, r in enumerate(data["routes"], 1):
-            yield "title", f"路线 {i}　·　{chaos_amount(r['expected_chaos'])}"
-            yield from route_steps(r["steps"])
-            if miss := r.get("first_miss"):
-                side = "前缀" if miss["side"] == "prefix" else "后缀"
-                repair = " + ".join(map(tw_name, miss["repair"]))
-                if miss.get("repeat_chaos"):
-                    yield "body", f"起手出现非目标{side}时，用{repair}重掷至命中目标。"
-                else:
-                    yield "body", f"起手出现非目标{side}时，用{repair}移除这条词缀。"
-                    if miss.get("then"):
-                        following = " + ".join(map(tw_name, miss["then"]))
-                        yield "body", f"若其余词缀完整保留，下一步用{following}。"
-            if r["recovery"]:
-                tools = [" + ".join(tw_name(n) for n in ns) for ns in r["recovery"]]
-                yield "body", "补救可用  " + "、".join(tools)
-        yield "body", "步骤列出一次可行的命中过程。期望总额已包含其他掷出结果，单件实际花费会波动。"
+            yield "body", "當前狀態沒有可直接命中目標的操作。"
     elif data["complete"]:
-        yield "title", "可行路线 · 预计总花费暂不可估"
-        yield "body", "当前报价、分支权重或可计算的补救策略不足以估出整条路线的费用。"
-        yield from route_steps(data["steps"])
+        for plan in data.get("routes") or [data]:
+            method = plan.get("method")
+            if method == "screen":
+                yield "heading", "篩選白底"
+                yield (
+                    "body",
+                    "平均用量按下列固定通貨順序計算。每次加詞可命中任一缺少目標，出雜詞換底。",
+                )
+                if plan.get("reveal"):
+                    yield "body", "揭示落空時會計入定向移除後重試的材料。"
+                yield "body", "提前收手或改走其他分支時，用量會不同。"
+            elif method == "same_item":
+                yield "heading", "保留同一件底材製作"
+                yield "body", "平均用量包含洗錯、移除及重新補回詞綴。"
+            elif method == "staged":
+                yield "heading", "按步驟製作"
+                yield "body", "按所列命中順序及可復原的重試計算，其餘結果換同起點底材。"
+            yield from _material_summary(plan)
+            yield from route_steps(plan["steps"], row={**data, **plan, "budget": plan})
     else:
         yield "title", "当前条件下未找到能满足全部目标的路线。"
-    if data.get("unranked"):
-        yield (
-            "body",
-            "另有分支权重未公布的操作，未参与排名  " + "、".join(map(tw_name, data["unranked"])),
-        )
-    if data.get("missing_quotes"):
-        yield "body", "缺少市价  " + "、".join(map(tw_name, data["missing_quotes"]))
     yield "title", "目标核对"
     for goal in targets:
         yield "body", ("已满足  " if goal in data["satisfied"] else "待制作  ") + goal
     if data.get("effects"):
         yield "title", "本次涉及的通货与预兆"
         for name, effect in data["effects"].items():
-            price = chaos_amount(data.get("unit_prices_chaos", {}).get(name))
-            yield "body", f"{tw_name(name)}  ·  {price} / 个  ·  {effect}"
+            yield "body", f"{tw_name(name)}　·　{effect}"
 
     if data.get("estimated_weights"):
         yield "body", "此基底部分词缀缺少实测权重，相关概率采用等权估算。"
@@ -1132,8 +1571,7 @@ def initial_upgrade_sections(data):
     metric = "每秒傷害" if data["objective"] == "dps" else "有效生命"
     yield "heading", f"裝備更新 · {metric}優先"
     yield "body", f"{_slot_name(data['slot'])}　已比較 {data['compared']} 件可製作的候選成品"
-    yield "body", ("詞綴採階級中間值，品質為零、符文插槽為空。"
-                   "僅比較可製作路線的成功分支。")
+    yield "body", ("詞綴採階級中間值，品質為零、符文插槽為空。僅比較可製作路線的成功分支。")
     for key, label in (("dps", "每秒傷害"), ("ehp", "有效生命")):
         before, after = data["before"][key], data["after"][key]
         gain = after - before
@@ -1150,28 +1588,9 @@ def initial_upgrade_sections(data):
         return
     yield "title", "建議目標詞綴"
     yield from (("body", label) for label in data["targets"])
+    yield from _material_summary({**data["budget"], "steps": data["steps"]})
     yield "title", "製作步驟"
-    for i, step in enumerate(data["steps"], 1):
-        currency, *omens = step["currencies"]
-        action = ("先啟用" + "、".join(map(term, omens)) + "，再使用") if omens else "使用"
-        yield "body", f"{i}. {action}{term(currency)}"
-        if step.get("removed"):
-            yield "body", "　移除　" + step["removed"]
-        if step.get("example"):
-            yield "body", "　命中後繼續　" + step["example"]
-        chance = step.get("chance")
-        odds = "機率未知" if chance is None else f"{chance:.2%}"
-        risk = f"　誤刪保留詞綴 {step['loss']:.1%}" if step.get("loss") else ""
-        yield "body", f"　所列分支機率 {odds}{risk}"
-    budget = data["budget"]
-    if units := budget.get("units"):
-        yield "title", "達成目標的平均用量"
-        for name, count in units.items():
-            yield "body", f"{term(name)} × {_number(count)}"
-        if budget.get("replacements"):
-            yield "body", f"另需相同起點的底材，平均 {_number(budget['replacements'])} 件。"
-    else:
-        yield "body", "平均通貨用量尚無法核實。" + str(budget.get("unavailable") or "")
+    yield from route_steps(data["steps"], row=data)
 
 
 def sections(command, data, view=None):

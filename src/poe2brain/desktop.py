@@ -38,10 +38,12 @@ from poe2brain.desktop_character import (
 from poe2brain.desktop_first_run import load_skip_workshop_guide, save_skip_workshop_guide
 from poe2brain.desktop_picker import ask_path
 from poe2brain.desktop_poecharm import invoke_poecharm_start, is_poecharm, poecharm_environment
+from poe2brain.desktop_recipe_view import configure_recipe, write_report
 from poe2brain.desktop_release import open_release
 from poe2brain.desktop_results import equipped_label, equipped_sections, sections, slot_dps_metric
 from poe2brain.desktop_rules import activate_desktop_rules, preview_enabled
 from poe2brain.desktop_slots import comparison_pair, comparison_sources, new_slot, saved_slots
+from poe2brain.desktop_split import ScrollForm, SplitPane, load_craft_layout, save_craft_layout
 
 NAV, NAV_HI, GOLD = "#14181c", "#222a31", "#e7b86a"
 PAPER, WHITE, INK, MUTED, RULE = "#0f1317", "#171d23", "#e7edf3", "#95a2ae", "#2b3540"
@@ -87,8 +89,17 @@ class Workshop(tk.Tk):
             self.iconbitmap(default=str(Path(__file__).with_name("workshop.ico")))
         width, height = self.winfo_screenwidth(), self.winfo_screenheight()
         scale = self.winfo_fpixels("1i") / 96
-        self.geometry(f"{min(int(1060 * scale), width - 40)}x{min(int(720 * scale), height - 90)}")
+        self.craft_layout = load_craft_layout()
+        self.layout_needs_save = False
+        window = self.craft_layout.get("window", {})
+        self.normal_size = (
+            min(window.get("width", min(int(1060 * scale), width - 40)), width),
+            min(window.get("height", min(int(720 * scale), height - 90)), height),
+        )
+        self.geometry(f"{self.normal_size[0]}x{self.normal_size[1]}")
         self.minsize(min(760, width - 40), min(590, height - 90))
+        if os.name == "nt" and window.get("zoomed"):
+            self.state("zoomed")
         self.configure(bg=PAPER)
         self.option_add("*Font", (FONT, 10))
         self.option_add("*TCombobox*Listbox.font", (FONT, 10))
@@ -141,6 +152,8 @@ class Workshop(tk.Tk):
         self.protocol("WM_DELETE_WINDOW", self.close)
         self._sidebar()
         self._workspace()
+        self.bind("<<CraftLayoutChanged>>", self.remember_craft_layout)
+        self.bind("<MouseWheel>", ScrollForm.scroll_wheel, add="+")
         self.bind("<Configure>", self.fit_workspace, add="+")
         self.select_group("装备制作模拟" if open_crafting else "BD 分析与优化")
         if os.environ.get("WORKSHOP_ROOT"):
@@ -251,7 +264,8 @@ class Workshop(tk.Tk):
         self.selector.bind("<<ComboboxSelected>>", lambda _: self.select_action())
         self.hint = label(main, "", 10, MUTED, wraplength=650, justify="left")
         self.hint.pack(fill="x", pady=(6, 16))
-        self.work_area = tk.Frame(main, bg=PAPER)
+        self.work_area = SplitPane(main, self.craft_layout.setdefault("workspace", {}))
+        self.work_area.bind("<Configure>", lambda _event: self.layout_body(), add="+")
         self.form = tk.Frame(self.work_area, bg=PAPER)
         bar = self.run_bar = tk.Frame(main, bg=PAPER)
         bar.pack(fill="x", pady=(8, 15))
@@ -356,6 +370,7 @@ class Workshop(tk.Tk):
                 font=(FONT, size, "bold" if name != "body" else "normal"),
             )
         self.output.tag_configure("json", font=(MONO, 10), foreground=GOLD)
+        configure_recipe(self.output)
         self.output.tag_configure("trade_link", foreground=GOLD, underline=True, spacing1=8)
         self.output.tag_bind("trade_link", "<Button-1>", self.open_trade)
         self.output.tag_bind("trade_link", "<Enter>", lambda _: self.output.config(cursor="hand2"))
@@ -492,16 +507,19 @@ class Workshop(tk.Tk):
             from poe2brain.desktop_crafting import CraftForm
 
             mode = self.action.command.split()[1]
+            viewport = ScrollForm(self.form)
+            viewport.pack(fill="both", expand=True)
             self.craft_form = CraftForm(
-                self.form,
+                viewport.canvas,
                 mode,
                 self.craft_draft,
                 self.craft_changed,
                 upgrade=self.handle_initial_upgrade,
                 character_name=self.last_audit_name,
+                layout=self.craft_layout,
             )
             self.craft_form.set_character(self.last_audit_name, bool(self.last_audit_code))
-            self.craft_form.pack(fill="x")
+            viewport.display(self.craft_form)
             self.go.config(text="計算製作路線" if mode == "plan" else "計算命中率")
             self.sync_craft_btn.pack(side="right")
         for field, value in [] if self.craft_form else zip(self.action.fields, saved, strict=True):
@@ -850,11 +868,7 @@ class Workshop(tk.Tk):
 
     def write(self, lines):
         self.update_metrics()
-        self.output.config(state="normal")
-        self.output.delete("1.0", "end")
-        for tag, line in lines:
-            self.output.insert("end", line + "\n", tag)
-        self.output.config(state="disabled")
+        write_report(self.output, list(lines))
         self.output.yview_moveto(0)
 
     def report_choice(self, parent, caption, value, var, command):
@@ -893,30 +907,38 @@ class Workshop(tk.Tk):
         self.show_data()
 
     def layout_body(self):
-        wide = (
-            self.winfo_width() >= 1280
-            and self.action
-            and self.action.command in ("craft plan", "craft odds")
-        )
-        expanded = self.settings_expanded
-        self.work_area.columnconfigure(0, weight=1, uniform="body" if wide and expanded else "")
-        self.work_area.columnconfigure(
-            1, weight=1 if wide and expanded else 0, uniform="body" if wide and expanded else ""
-        )
-        self.work_area.rowconfigure(0, weight=1 if wide and expanded else 0)
-        self.work_area.rowconfigure(1, weight=0 if wide and expanded else 1)
-        if expanded:
-            self.form.grid(row=0, column=0, sticky="new", padx=(0, 10) if wide else 0, pady=(0, 6))
+        crafting = self.action and self.action.command in ("craft plan", "craft odds")
+        if crafting and self.settings_expanded:
+            horizontal_minimum = (self.winfo_pixels("300p"), self.winfo_pixels("165p"))
+            wide = self.winfo_width() >= 1280 and self.work_area.winfo_width() >= (
+                sum(horizontal_minimum) + 8
+            )
+            direction = "horizontal" if wide else "vertical"
+            if self.work_area.direction != direction:
+                self.form.grid_forget()
+                self.report_panel.grid_forget()
+                self.work_area.show_pair(
+                    self.form,
+                    self.report_panel,
+                    direction,
+                    horizontal_minimum if wide else (100, 90),
+                    default=0.55,
+                )
+            return
+        self.work_area.clear_pair()
+        self.work_area.columnconfigure(0, weight=1)
+        self.work_area.rowconfigure(1, weight=1)
+        if self.settings_expanded:
+            self.form.grid(row=0, column=0, sticky="new", pady=(0, 6))
         else:
             self.form.grid_remove()
-        if wide and expanded:
-            self.report_panel.grid(row=0, column=1, sticky="nsew")
-        else:
-            self.report_panel.grid(row=1, column=0, sticky="nsew")
+        self.report_panel.grid(row=1, column=0, sticky="nsew")
 
     def fit_workspace(self, event):
         if event.widget is not self:
             return
+        if self.state() == "normal" and event.width > 1 and event.height > 1:
+            self.normal_size = event.width, event.height
         self.layout_body()
         compact = event.width < 1040
         if compact == getattr(self, "_compact", None):
@@ -1123,6 +1145,9 @@ class Workshop(tk.Tk):
         if changed or self.equipment_slot != slot:
             self.equipment_slot = slot
         suggestions = report.get("suggestions") or {}
+        if not report.get("equipment_build_code"):
+            self.write([("body", "请重新分析角色。这份报告缺少换装试算所需的存档。")])
+            return
         if slot in self.equipment_plans:
             result = self.equipment_plans[slot]
             if "error" in result:
@@ -1223,13 +1248,16 @@ class Workshop(tk.Tk):
                 {"自選路線": {**payload, "labels": labels}},
             ).pack(fill="both", expand=True)
         elif self.last_data is self.equipment_report:
-            plans = self.equipment_plans.get(self.equipment_slot, {}).get("plans", [])
+            result = self.equipment_plans.get(self.equipment_slot, {})
+            plans = result.get("plans", [])
             levels = ("简单", "中等", "复杂")
             sessions = {
                 levels[p["level"] - 1]: {**p["follow"], "labels": p["targets"]}
                 for p in plans
                 if p.get("follow")
             }
+            if alt := result.get("alternative"):
+                sessions["提高成品收益"] = {**alt["follow"], "labels": alt["targets"]}
             if sessions:
                 FollowWindow(self.open_drawer("製作跟做"), self.equipment_box.get(), sessions).pack(
                     fill="both", expand=True
@@ -1504,8 +1532,6 @@ class Workshop(tk.Tk):
                 )
             self.report_view.set("總覽")
             self.slot_tabs.pack(fill="x", before=self.report_divider)
-        if self.craft_form and self.last_data.get("market", {}).get("leagues"):
-            self.craft_form.league_box.config(values=("自动", *self.last_data["market"]["leagues"]))
         self.show_data()
         if self.action.command == "pob audit" and self.last_data.get("skill_analysis"):
             self.set_settings(False)
@@ -1527,7 +1553,30 @@ class Workshop(tk.Tk):
             self.cancel_requested = True
             self.process.terminate()
 
+    def _craft_window_size(self):
+        width, height = self.normal_size
+        return {"width": width, "height": height, "zoomed": self.state() == "zoomed"}
+
+    def remember_craft_layout(self, _event=None):
+        self.craft_layout["window"] = self._craft_window_size()
+        try:
+            save_craft_layout(self.craft_layout)
+        except OSError as exc:
+            self.layout_needs_save = True
+            self.status.config(text=f"無法儲存版面設定：{exc}")
+        else:
+            self.layout_needs_save = False
+
     def close(self):
+        if self.layout_needs_save:
+            self.remember_craft_layout()
+        elif self.craft_form and self.state() in ("normal", "zoomed"):
+            previous = self.craft_layout.get("window")
+            if previous and previous != self._craft_window_size():
+                latest = load_craft_layout()
+                if latest.get("window") == previous:
+                    self.craft_layout = latest
+                    self.remember_craft_layout()
         if self.toolbox is not None:
             self.toolbox.flush()
         self.cancel()

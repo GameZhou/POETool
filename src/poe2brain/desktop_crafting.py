@@ -1,9 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Searchable base and affix controls for the local crafting client."""
 
-import queue
 import sys
-import threading
 import tkinter as tk
 from collections import Counter
 from functools import lru_cache
@@ -11,6 +9,7 @@ from tkinter import ttk
 
 from poe2brain.crafting.workshop import WorkshopPool, mod_label
 from poe2brain.desktop_rules import preview_enabled
+from poe2brain.desktop_split import ScrollForm, SplitPane
 from poe2brain.knowledge.tw_names import english_candidates, glossary_path, read_snapshot, tw_name
 from poe2brain.models.common import AffixSide
 
@@ -173,7 +172,7 @@ class SearchField(ttk.Frame):
 
 
 class CraftForm(tk.Frame):
-    def __init__(self, parent, mode, draft, changed, upgrade=None, character_name=""):
+    def __init__(self, parent, mode, draft, changed, upgrade=None, character_name="", layout=None):
         super().__init__(parent, bg=PAPER)
         self.mode, self.changed = mode, changed
         self.on_upgrade = upgrade
@@ -223,14 +222,18 @@ class CraftForm(tk.Frame):
             top, values=list(RARITIES), state="readonly", width=8, textvariable=self.rarity
         )
         self.rarity_box.pack(side="left", padx=(4, 0))
-        body = tk.Frame(self, bg=PAPER)
+        layout = {} if layout is None else layout
+        heights = layout.setdefault("heights", {})
+        body = self.affix_split = SplitPane(self, layout.setdefault("positions", {}))
         body.pack(fill="x", pady=(7, 0))
         panes = []
-        for column, (group, title) in enumerate((("initial", "初始词缀"), ("target", "目标词缀"))):
-            pane = tk.LabelFrame(body, text=title, bg=PAPER, fg="#b99155", padx=5, pady=4)
-            pane.grid(row=0, column=column, sticky="nsew", padx=(0, 4) if column == 0 else (4, 0))
-            body.columnconfigure(column, weight=1, uniform="craft")
-            panes.append(pane)
+        for group, title in (("initial", "初始词缀"), ("target", "目标词缀")):
+            viewport = ScrollForm(body)
+            pane = tk.LabelFrame(
+                viewport.canvas, text=title, bg=PAPER, fg="#b99155", padx=5, pady=4
+            )
+            viewport.display(pane, fill_height=True)
+            panes.append(viewport)
             for side, caption in enumerate(("前缀", "后缀")):
                 tk.Label(pane, text=caption, bg=PAPER, anchor="w").grid(
                     row=0, column=side, sticky="ew"
@@ -244,14 +247,16 @@ class CraftForm(tk.Frame):
             if group == "initial":
                 upgrade_row = tk.Frame(pane, bg=PAPER)
                 upgrade_row.grid(row=4, column=0, columnspan=2, sticky="ew", padx=2, pady=(6, 1))
-                tk.Label(upgrade_row, text="升級目標", bg=PAPER).pack(side="left")
+                goal_label = tk.Label(upgrade_row, text="升級目標", bg=PAPER)
+                goal_label.grid(row=0, column=0, sticky="w")
+                upgrade_row.columnconfigure(1, weight=1)
                 self.upgrade_goal_box = ttk.Combobox(
                     upgrade_row,
                     state="readonly",
                     width=12,
                     values=("最高每秒傷害", "最高有效生命"),
                 )
-                self.upgrade_goal_box.pack(side="left", padx=(4, 8))
+                self.upgrade_goal_box.grid(row=0, column=1, sticky="ew", padx=(4, 8))
                 self.upgrade_goal_box.set(
                     "最高有效生命" if self.upgrade_objective.get() == "ehp" else "最高每秒傷害"
                 )
@@ -269,50 +274,64 @@ class CraftForm(tk.Frame):
                     text="更新裝備",
                     command=self.trigger_upgrade,
                 )
-                self.upgrade_btn.pack(side="left")
+                self.upgrade_btn.grid(row=0, column=2, sticky="w")
                 self.upgrade_note = tk.Label(
                     pane, bg=PAPER, fg="#a6b4c0", anchor="w", wraplength=310, justify="left"
                 )
                 self.upgrade_note.grid(row=5, column=0, columnspan=2, sticky="ew", padx=3)
 
-        def fit_fields(event):
-            stacked = event.width < 740
-            if getattr(self, "stack_fields", None) == stacked:
-                return
-            self.stack_fields = stacked
-            body.columnconfigure(1, weight=0 if stacked else 1, uniform="" if stacked else "craft")
-            for n, pane in enumerate(panes):
-                pane.grid(
-                    row=n if stacked else 0, column=0 if stacked else n, sticky="ew", padx=2, pady=3
-                )
+        def fit_upgrade(event):
+            controls = (goal_label, self.upgrade_goal_box, self.upgrade_btn)
+            if event.width < sum(w.winfo_reqwidth() for w in controls) + 12:
+                self.upgrade_btn.grid(row=1, column=0, columnspan=2)
+            else:
+                self.upgrade_btn.grid(row=0, column=2, columnspan=1)
+            self.upgrade_note.configure(wraplength=max(100, event.width))
 
-        body.bind("<Configure>", fit_fields)
-        self.budget = tk.BooleanVar(self, value=draft.get("budget", False))
-        market_bar = tk.Frame(self, bg=PAPER)
-        market_bar.pack(fill="x", pady=(4, 0))
-        tk.Label(market_bar, text="行情赛季", bg=PAPER).pack(side="left")
-        self.league = tk.StringVar(self, value=draft.get("league", "自动"))
-        self.league_box = ttk.Combobox(
-            market_bar,
-            textvariable=self.league,
-            width=11,
-            values=draft.get("league_options", ("自动",)),
+        upgrade_row.bind("<Configure>", fit_upgrade)
+
+        def fit_fields(event):
+            minimum = (self.winfo_pixels("130p"), self.winfo_pixels("120p"))
+            stacked = event.width < max(740, sum(minimum) + 8)
+            direction = "vertical" if stacked else "horizontal"
+            if body.direction == direction:
+                return
+            body.configure(height=heights.get(direction, 0))
+            body.show_pair(
+                *panes,
+                direction,
+                (76, 76) if stacked else minimum,
+                default=0.6 if stacked else 0.5,
+            )
+
+        body.bind("<Configure>", fit_fields, add="+")
+        grip = self.affix_grip = tk.Frame(
+            self, height=7, bg="#34404a", relief="raised", bd=1, cursor="sb_v_double_arrow"
         )
-        self.league_box.pack(side="left", padx=(4, 10))
-        self.league.trace_add("write", lambda *_: changed())
-        self.season_queue = queue.SimpleQueue()
-        self.season_poll = None
-        self.league_box.configure(postcommand=self.request_seasons)
+        grip.pack(fill="x")
+        drag_offset = 0
+        start_height = 0
+
+        def begin_resize(event):
+            nonlocal drag_offset, start_height
+            grip.focus_set()
+            start_height = body.winfo_height()
+            drag_offset = event.y_root - start_height
+
+        def resize_height(event):
+            minimum = 160 if body.direction == "vertical" else 76
+            heights[body.direction] = max(minimum, event.y_root - drag_offset)
+            body.configure(height=heights[body.direction])
+
+        def finish_resize(_event):
+            if heights.get(body.direction, start_height) != start_height:
+                grip.event_generate("<<CraftLayoutChanged>>")
+
+        grip.bind("<ButtonPress-1>", begin_resize)
+        grip.bind("<B1-Motion>", resize_height)
+        grip.bind("<ButtonRelease-1>", finish_resize)
         self.note = tk.Label(self, bg=PAPER, fg="#a6b4c0", anchor="w")
         self.note.pack(side="left", fill="x", expand=True)
-        if mode == "plan":
-            self.budget_box = ttk.Checkbutton(
-                market_bar,
-                text="估算預算分位數",
-                variable=self.budget,
-                command=changed,
-            )
-            self.budget_box.pack(side="right")
         self.fracture = tk.StringVar(self, value=draft.get("fracture", "无"))
         self.fracture_box = ttk.Combobox(
             self, values=SLOTS, state="readonly", width=6, textvariable=self.fracture
@@ -378,31 +397,6 @@ class CraftForm(tk.Frame):
             self.upgrade_btn.configure(text="更新裝備", state="disabled")
             self.upgrade_note.config(text="未載入 PoB 角色（請先載入 PoB 角色）")
         self.lock(self.locked)
-
-    def request_seasons(self):
-        if self.season_poll is not None:
-            return
-
-        def fetch():
-            from poe2brain.trade.craft_market import current_leagues
-
-            try:
-                self.season_queue.put(current_leagues())
-            except Exception:
-                self.season_queue.put([])
-
-        threading.Thread(target=fetch, daemon=True).start()
-        self.season_poll = self.after(100, self.show_seasons)
-
-    def show_seasons(self):
-        try:
-            seasons = self.season_queue.get_nowait()
-        except queue.Empty:
-            self.season_poll = self.after(100, self.show_seasons)
-            return
-        self.season_poll = None
-        if seasons:
-            self.league_box.configure(values=("自动", *seasons))
 
     def resolve_base(self):
         raw = self.base.value.get().strip()
@@ -473,9 +467,6 @@ class CraftForm(tk.Frame):
             "base": self.base.value.get(),
             "level": self.level.get(),
             "rarity": self.rarity.get(),
-            "budget": self.budget.get(),
-            "league": self.league.get(),
-            "league_options": self.league_box.cget("values"),
             "fracture": self.fracture.get(),
             "desecration": self.desecration.get(),
             "upgrade_objective": self.objective_code(),
@@ -492,8 +483,7 @@ class CraftForm(tk.Frame):
             "ilvl": ilvl,
             "rarity": RARITIES[self.rarity.get()],
             "mode": self.mode,
-            "budget": self.mode == "plan" and self.budget.get(),
-            "league": "" if self.league.get().strip() == "自动" else self.league.get().strip(),
+            "materials_only": True,
         }
         for group, fields in self.fields.items():
             if initial_only and group == "target":
@@ -526,12 +516,9 @@ class CraftForm(tk.Frame):
         self.base.enable(not locked)
         self.level_box.configure(state="disabled" if locked else "normal")
         self.rarity_box.configure(state="disabled" if locked else "readonly")
-        self.league_box.configure(state="disabled" if locked else "normal")
         self.fracture_box.configure(state="disabled" if locked else "readonly")
         if self.desecration_box is not None:
             self.desecration_box.configure(state="disabled" if locked else "readonly")
-        if self.mode == "plan":
-            self.budget_box.configure(state="disabled" if locked else "normal")
         if self.upgrade_goal_box is not None:
             self.upgrade_goal_box.configure(state="disabled" if locked else "readonly")
         if self.upgrade_btn is not None:
@@ -548,7 +535,5 @@ class CraftForm(tk.Frame):
                 f.enable(not locked and bool(self.options) and i % 3 < cap)
 
     def destroy(self):
-        if self.season_poll is not None:
-            self.after_cancel(self.season_poll)
         self.pool.close()
         super().destroy()

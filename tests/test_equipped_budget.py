@@ -6,7 +6,7 @@ import pytest
 
 from poe2brain.crafting.equipped_budget import equipped_budget
 from poe2brain.crafting.pool import CraftingMod, CraftingState
-from poe2brain.desktop_results import _equipped_budget
+from poe2brain.desktop_results import _equipped_budget, _material_summary
 from poe2brain.models.common import AffixSide
 from poe2brain.models.items import ItemRarity
 
@@ -71,11 +71,10 @@ def test_chaos_count_until_success_vs_until_stop():
     assert budget["replacements"] == pytest.approx(4)
     assert budget["first_stop"] == 0.5
     assert budget["expected_chaos"] == pytest.approx(8)
-    text = str(list(_equipped_budget({"budget": budget}, False, "10", "test")))
-    assert "48 混沌石" in text
-    text = str(list(_equipped_budget({"budget": budget}, True, "10", "test")))
-    assert "58 混沌石" in text
-    assert "请输入" in str(list(_equipped_budget({"budget": budget}, False, "nan", "test")))
+    summary = list(_material_summary({**budget, "once": {"Chaos Orb": 1}}))
+    assert any(line.split("\t")[1:] == ["1", "8"] for tag, line in summary if tag == "material_row")
+    assert any("底材，平均 4 件" in line for _, line in summary)
+    assert any("平均用 1.6 颗" in line for _, line in _equipped_budget({"budget": budget}))
 
 
 def test_chaos_accepts_both_orders_and_recomputes_blocked_families():

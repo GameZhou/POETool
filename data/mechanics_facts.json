@@ -563,9 +563,9 @@
       "minimum modifier level"
     ],
     "poe1_or_stale_trap": "Ignoring Greater and Perfect currency tiers or guessing wrong minimum ilvl cutoffs across Magic vs Rare orbs.",
-    "poe2_live_rule": "PoE2 basic crafting orbs come in 3 strengths (Basic, Greater, Perfect) enforcing a Minimum Modifier Level floor on newly rolled tiers: (1) Transmutation & Augmentation: Greater = floor 55, Perfect = floor 70; (2) Regal, Exalted & Chaos: Greater = floor 35, Perfect = floor 50. Culling low-level tiers shrinks the denominator dramatically — unless your desired mod's highest tier is below the floor (or if no tier of a family meets the floor, check per-family eligibility).",
-    "formula_expr": "Floor(Transmute/Aug) = {1, 55, 70}; Floor(Regal/Exalt/Chaos) = {1, 35, 50}",
-    "source_ref": "RePoE base_items.min.json[Currency*2, Currency*3] & PoE2DB item data",
+    "poe2_live_rule": "Greater and Perfect Transmutation and Augmentation require modifier levels 44 and 70. Greater and Perfect Regal, Exalted and Chaos require 35 and 50. The item level must reach the currency floor. A modifier type with no eligible tier at or above the floor retains its highest eligible tier.",
+    "formula_expr": "Floor(Transmute/Aug) = {1, 44, 70}; Floor(Regal/Exalt/Chaos) = {1, 35, 50}",
+    "source_ref": "PoE2DB Version_0.5.0, Currency_Tab and Minimum_Modifier_Level",
     "patch_verified": "0.5.5"
   },
   {

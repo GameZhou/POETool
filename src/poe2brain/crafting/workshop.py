@@ -3,6 +3,7 @@
 
 import json
 import re
+from collections import Counter
 from dataclasses import replace
 from functools import cache, lru_cache
 
@@ -14,7 +15,6 @@ from poe2brain.desktop_rules import preview_enabled
 from poe2brain.knowledge.tw_names import tw_name
 from poe2brain.models.common import AffixSide
 from poe2brain.models.items import ItemRarity
-from poe2brain.trade.craft_market import load_market
 
 
 @lru_cache(maxsize=1)
@@ -239,14 +239,14 @@ def workshop_target(pool, base, mod, ilvl):
     )
 
 
-def _transition(pool, state, target, all_targets, prices, *, difficulty=3):
+def _transition(pool, state, target, all_targets, prices, *, difficulty=3, add_only=False):
     """Choose an add/forced replacement for this target along a successful branch."""
     ids = set(target.matching_mod_ids)
     protected = {m.mod_id for m in state.mods if m.mod_id in all_targets}
     choices = []
     variants = pool.forced[state.base.poe2db_slug]
     for name, entries in variants.items():
-        if len(entries) > 1 and ids.intersection(entries):
+        if len(entries) > 1 and ids.intersection(entries) and not add_only:
             choices.extend(
                 variant_transitions(pool, state, target, protected, prices, name, entries)
             )
@@ -255,6 +255,10 @@ def _transition(pool, state, target, all_targets, prices, *, difficulty=3):
             continue
         lever = pool.resolve_lever(name)
         replace = lever.category in ("alloy", "perfect_or_corrupted_essence")
+        if add_only and (
+            replace or "Chaos Orb" in name or (lever.category == "bone" and state.has_abyss_mark)
+        ):
+            continue
         if name in ("Fracturing Orb", "Orb of Alchemy") or len(variants.get(name, {})) > 1:
             continue
         if "Chaos Orb" in name:
@@ -445,7 +449,7 @@ def can_add(state, mod):
     return capacity and not set(mod.families).intersection(state.blocked_families())
 
 
-def route(pool, state, specs, prices, *, difficulty=3, keep_ids=()):
+def route(pool, state, specs, prices, *, difficulty=3, keep_ids=(), add_only=False):
     all_targets = set(keep_ids).union(*(spec.matching_mod_ids for spec in specs))
     visited = set()
 
@@ -458,7 +462,9 @@ def route(pool, state, specs, prices, *, difficulty=3, keep_ids=()):
             return None
         visited.add(key)
         choices = [
-            _transition(pool, current, spec, all_targets, prices, difficulty=difficulty)
+            _transition(
+                pool, current, spec, all_targets, prices, difficulty=difficulty, add_only=add_only
+            )
             for spec in missing
         ]
         for _, step, nxt in sorted(filter(None, choices), key=lambda row: (row[1]["loss"], row[0])):
@@ -467,11 +473,16 @@ def route(pool, state, specs, prices, *, difficulty=3, keep_ids=()):
                 return [step, *tail]
         # The existing item can block a target by family, tags, or a full side.
         for i, mod in enumerate(current.mods):
-            if difficulty < 3 or mod.mod_id in all_targets or mod.fractured:
+            if add_only or difficulty < 3 or mod.mod_id in all_targets or mod.fractured:
                 continue
-            if keep_ids and not mod.adds_tags and not any(
-                m.affix_side == mod.affix_side or set(m.families).intersection(mod.families)
-                for spec in missing for m in spec.matching_entries
+            if (
+                keep_ids
+                and not mod.adds_tags
+                and not any(
+                    m.affix_side == mod.affix_side or set(m.families).intersection(mod.families)
+                    for spec in missing
+                    for m in spec.matching_entries
+                )
             ):
                 continue
             nxt = current.clone()
@@ -517,6 +528,53 @@ def route(pool, state, specs, prices, *, difficulty=3, keep_ids=()):
         return None
 
     return walk(state)
+
+
+def material_routes(pool, state, specs, options, weights):
+    """Compare the screen-and-restart recipe with a policy that keeps the same item."""
+    from poe2brain.crafting.checkpoints import describe_steps, opening_cost
+    from poe2brain.crafting.equipped_budget import equipped_budget
+
+    same_item = PolicyCosts(pool, state, specs).material_plan(options)
+    routes = []
+    if state.rarity == ItemRarity.NORMAL or not same_item:
+        steps = route(pool, state, specs, weights)
+        if steps:
+            opening = opening_cost(pool, state, specs, steps)
+            if opening:
+                units = Counter(opening["units"]) + Counter(opening["finish_units"])
+                plan = {
+                    "method": "screen",
+                    "units": dict(units),
+                    "bases": opening["bases"],
+                    "reveal": opening["before_bone"],
+                }
+            elif not same_item:
+                budget = equipped_budget(pool, state, steps, specs, {}, materials_only=True)
+                plan = {"method": "staged", **budget}
+            else:
+                plan = None
+            if plan:
+                details = describe_steps(pool, state, steps, specs, options, prices=weights)
+                for step, guide in zip(steps, details, strict=True):
+                    step["guide"] = guide
+                    if step["removed"] in options:
+                        step["removed"] = mod_label(options[step["removed"]])
+                routes.append({**plan, "steps": steps})
+    if same_item:
+        routes.append(same_item)
+    for plan in routes:
+        once = Counter()
+        for step in plan["steps"]:
+            step.pop("cost", None)
+            once.update(step["currencies"])
+            if repair := step.get("cleanup"):
+                for name in repair["currencies"]:
+                    once[name] += repair["count"]
+        plan["once"] = dict(once)
+    return sorted(
+        routes, key=lambda plan: sum(plan["units"].values()) if plan.get("units") else float("inf")
+    )
 
 
 def calculate(request):
@@ -621,21 +679,8 @@ def calculate(request):
                     "chance": fracture.hit_probability if specs and state.can_fracture else None,
                 }
         if result["matched"] == len(specs):
-            return {**result, "steps": [], "complete": True, "expected_chaos": 0.0, "routes": []}
-        try:
-            market = load_market(request.get("league", ""))
-        except Exception as exc:
-            market = {
-                "league": request.get("league") or "自动",
-                "prices": {},
-                "ex_per_chaos": None,
-                "error": f"未能取得赛季行情。{exc}",
-            }
-        result["market"] = {k: v for k, v in market.items() if k != "prices"}
-        quotes = market["prices"]
-        rate = market["ex_per_chaos"]
-        # Unit weights are for structural feasibility only. Every price displayed or
-        # used in a budget below must have a corresponding API quote.
+            return {**result, "steps": [], "complete": True, "routes": [], "units": {}}
+        # Compare legal operations by the number of consumables used per click.
         structural = {lv.name: 1.0 for lv in pool.list_levers()}
         prices = PriceBook.build(structural, use_fallback_prices=False)
         if request.get("mode") == "odds":
@@ -649,24 +694,14 @@ def calculate(request):
                 use_fallback_prices=False,
             )
             odds = [
-                a.model_dump()
+                a.model_dump(exclude={"step_cost_exalted", "expected_cost_to_hit_exalted"})
                 for a in actions
                 if a.hit_probability > 0
                 and a.lever_id != "fracturing_orb"
                 and len(pool.forced[base.poe2db_slug].get(a.action_label.split(" + ")[0], {})) <= 1
             ]
-            for a in odds:
-                currencies = a["action_label"].split(" + ")
-                cost = (
-                    sum(quotes[n] for n in currencies)
-                    if all(n in quotes for n in currencies)
-                    else None
-                )
-                a["step_cost_exalted"] = cost
-                a["step_cost_chaos"] = cost / rate if cost is not None and rate else None
-                a["expected_cost_to_hit_exalted"] = (
-                    cost / a["hit_probability"] if cost is not None else None
-                )
+            for action in odds:
+                action["once"] = dict(Counter(action["action_label"].split(" + ")))
             unknown = set()
             protected = {
                 m.mod_id for m in state.mods if any(m.mod_id in s.matching_mod_ids for s in specs)
@@ -684,80 +719,22 @@ def calculate(request):
                         )
                     ):
                         unknown.add(name)
-            odds.sort(
-                key=lambda a: (
-                    a["expected_cost_to_hit_exalted"] is None,
-                    a["expected_cost_to_hit_exalted"] or 0.0,
-                )
-            )
+            odds.sort(key=lambda a: (-a["hit_probability"], sum(a["once"].values())))
             names = {n for a in odds for n in a["action_label"].split(" + ")} | unknown
             return {
                 **result,
                 "odds": odds,
                 "unknown_odds": sorted(unknown),
                 "effects": currency_effects(pool, names),
-                "unit_prices_chaos": {n: quotes[n] / rate for n in names & quotes.keys()}
-                if rate
-                else {},
             }
-        solver = PolicyCosts(pool, state, specs, market) if rate else None
-        routes = solver.ranked(quantiles=request.get("budget", False)) if solver else []
-        if routes and request.get("budget"):
-            if solver.quantiles:
-                result["quantiles"] = solver.quantiles
-            else:
-                result["quantile_note"] = (
-                    "此路线的长尾模拟未收敛，分位数暂缺。期望总成本由状态转移单独计算。"
-                )
-        if solver:
-            result["unranked"] = sorted(
-                n
-                for n, variants in pool.forced[base.poe2db_slug].items()
-                if len(variants) > 1
-                and (state.rarity != ItemRarity.RARE or pool.resolve_lever(n).category != "essence")
-                and any(
-                    not s.is_satisfied_by(state) and s.matching_mod_ids.intersection(variants)
-                    for s in specs
-                )
-            )
-        names = set()
-        for candidate in routes:
-            for rule in candidate["policy"]:
-                names.update(rule["currencies"])
-            for step in candidate["steps"]:
-                step["cost_chaos"] = step["cost"] / rate
-                names.update(step["currencies"])
-            for currencies in candidate["recovery"]:
-                names.update(currencies)
-        if routes:
-            steps = routes[0]["steps"]
-        else:
-            steps = route(pool, state, specs, prices)
-            if solver and steps and "Orb of Annulment" in solver.missing_prices:
-                names.add("Orb of Annulment")
-            for step in steps or ():
-                if step["removed"] in options:
-                    step["removed"] = mod_label(options[step["removed"]])
-                currencies = step["currencies"]
-                names.update(currencies)
-                step["cost"] = (
-                    sum(quotes[n] for n in currencies)
-                    if all(n in quotes for n in currencies)
-                    else None
-                )
-                step["cost_chaos"] = (
-                    step["cost"] / rate if step["cost"] is not None and rate else None
-                )
+        routes = material_routes(pool, state, specs, options, prices)
+        names = {n for plan in routes for n in (*plan["once"], *(plan.get("units") or {}))}
         return {
             **result,
-            "steps": steps or [],
-            "complete": steps is not None,
+            "steps": routes[0]["steps"] if routes else [],
+            "complete": bool(routes),
             "routes": routes,
-            "expected_chaos": routes[0]["expected_chaos"] if routes else None,
-            "missing_quotes": sorted(names - quotes.keys()),
-            "unit_prices_chaos": {n: quotes[n] / rate for n in sorted(names & quotes.keys())}
-            if rate
-            else {},
+            "units": routes[0].get("units") if routes else None,
             "effects": currency_effects(pool, names),
         }
 

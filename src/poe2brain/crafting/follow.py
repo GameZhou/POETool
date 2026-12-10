@@ -6,10 +6,18 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import replace
 
-from poe2brain.crafting.equipped_budget import _chaos_attempt, _staged_attempt
+from poe2brain.crafting.checkpoints import (
+    bone_choices,
+    checkpoint,
+    finish_options,
+    opening_cost,
+    room_for_goals,
+)
+from poe2brain.crafting.equipped_budget import _chaos_attempt, _staged_attempt, equipped_budget
 from poe2brain.crafting.planner import PriceBook
 from poe2brain.crafting.workshop import (
     WorkshopPool,
+    material_routes,
     mod_label,
     route,
     row_matches,
@@ -51,7 +59,9 @@ def _translate_mods(item, options):
             m.raw_text = re.sub("#", lambda _, ns=nums: next(ns), next(iter(choices)))
 
 
-def _read_state(pool, base, ilvl, raw, options, *, rune_lines=None):
+def _read_state(
+    pool, base, ilvl, raw, options, *, rune_lines=None, required_implicits=(), allowed_implicits=()
+):
     if not raw.strip():
         raise ValueError("请贴上包含基底、物品等级和全部词缀的装备文本。")
 
@@ -121,6 +131,21 @@ def _read_state(pool, base, ilvl, raw, options, *, rune_lines=None):
         raise ValueError("请先鉴定或揭露词缀，再贴上完整结果。")
     if rune_lines is not None:
         rune_lines.extend(m.raw_text for m in item.mods if m.domain == ModDomain.RUNE)
+    if required_implicits:
+        from poe2brain.desktop_crafting import search_text
+        from poe2brain.knowledge.tw_affixes import rolled_affix
+
+        def normalized(text):
+            return "".join(search_text(text).split()).replace("％", "%")
+
+        actual = {normalized(m.raw_text) for m in item.mods if m.domain == ModDomain.IMPLICIT}
+        for line in required_implicits:
+            for stat in line.splitlines():
+                allowed = allowed_implicits or [stat]
+                if not any(normalized(v) in actual for s in allowed for v in (s, rolled_affix(s))):
+                    return None, "开工底子的固定词数值须符合：" + " / ".join(
+                        map(rolled_affix, allowed)
+                    ) + "。请贴含固定词标记的完整装备。"
     _translate_mods(item, options)
     state = pool.parse_state_from_item(item)
     state.base = base
@@ -215,6 +240,114 @@ def remaining_budget(attempt, original, market, repair, base_price, *, materials
     }
 
 
+def _next_checkpoint(pool, state, specs, options, session, info, market):
+    missing = [s for s in specs if not s.is_satisfied_by(state)]
+    matched = len(specs) - len(missing)
+    tested_partial = state.rarity == ItemRarity.RARE and sorted(info["mods"]) == session.get(
+        "tested_partial"
+    )
+    usable = tested_partial or matched >= session["stop_count"]
+    initial = set(session["initial"])
+    new_mods = [m for m in state.mods if m.mod_id not in initial]
+    allowed = set().union(*(s.matching_mod_ids for s in specs))
+    filler_count = sum(m.mod_id not in allowed for m in new_mods)
+    room = room_for_goals(pool, state, missing)
+    # One unblocked off-target affix is permitted when a promotion needs a filler.
+    if state.rarity == ItemRarity.MAGIC and (
+        filler_count > int(session["opening_filler"]) or (filler_count and not room)
+    ):
+        return {**info, "status": "停手", "reason": "蓝装未过留底条件，这件停止投入。"}
+    if (
+        state.rarity == ItemRarity.RARE
+        and session["rarity"] != ItemRarity.RARE
+        and new_mods
+        and not matched
+        and not session["opening_filler"]
+    ):
+        return {**info, "status": "停手", "reason": "尚无合格目标词，这件停止投入。"}
+    quotes = market.get("prices", {})
+    finishes = finish_options(pool, state, specs, session["protected"], options, quotes)
+    info = {**info, "finish": finishes, "usable": usable}
+    steps = None
+    if room:
+        if set(info["mods"]) == initial and state.rarity == session["rarity"]:
+            steps = session["steps"]
+        else:
+            prices = PriceBook.build(
+                quotes or {v.name: 1 for v in pool.list_levers()}, use_fallback_prices=False
+            )
+            steps = route(
+                pool,
+                state,
+                specs,
+                prices,
+                difficulty=session["level"],
+                keep_ids=initial,
+                add_only=True,
+            )
+    if steps:
+        step = steps[0]
+        if step["chance"] is None:
+            return {**info, "status": "停手", "reason": "下一步缺少结果权重，先保留这件。"}
+        gate = checkpoint(pool, state, specs, step)
+        if gate["bone"] and not state.has_desecrated and not state.has_abyss_mark:
+            gate["bone_choices"] = bone_choices(pool, state, specs, gate)
+        names = gate["currencies"]
+        result = {
+            **info,
+            "status": "可收手" if usable else "继续",
+            "reason": (
+                "这组半成品词阶已通过换装试算，可收手试装。"
+                if tested_partial
+                else "已到可收手档，以下为可选投入。"
+                if usable
+                else "按当前已有词缀继续。"
+            ),
+            "currencies": names,
+            "gate": gate,
+        }
+        if session.get("materials_only"):
+            opening = opening_cost(pool, state, specs, steps)
+            if opening:
+                result["expected_units"] = Counter(opening["units"]) + Counter(
+                    opening["finish_units"]
+                )
+                result["note"] = "按固定通貨順序篩底，未中所缺目標就換底，揭示落空後定向重試。"
+            else:
+                usage = equipped_budget(pool, state, steps, specs, {}, materials_only=True)
+                result["expected_units"] = usage.get("units")
+                result["note"] = usage.get("unavailable") or "平均用量按示例順序及補救條件計算。"
+        else:
+            rate = market.get("ex_per_chaos")
+            result["click_chaos"] = (
+                sum(quotes[n] for n in names) / rate
+                if rate and all(quotes.get(n) for n in names)
+                else None
+            )
+        return result
+    if finishes:
+        return {
+            **info,
+            "status": "可选精修",
+            "reason": "可以保留这件。若要追最后一词，以下是能保住现有目标词的单次方案。",
+        }
+    wrong_bone = [
+        m for m in new_mods if m.is_desecrated and not m.fractured and m.mod_id not in allowed
+    ]
+    if len(wrong_bone) == 1 and any(
+        m.source_pool == "desecrated" for s in missing for m in s.matching_entries
+    ):
+        prior = replace(state, mods=[m for m in state.mods if m != wrong_bone[0]])
+        if room_for_goals(pool, prior, missing):
+            return {
+                **info,
+                "status": "可选精修",
+                "currencies": ["Orb of Annulment", "Omen of Light"],
+                "reason": "可以收手。若再揭一次，先定向移除这条新增的褻瀆词，再贴装备核对。",
+            }
+    return {**info, "status": "停手", "reason": "当前词位已受限，保留现有成果，停止投入。"}
+
+
 def assess(session, raw, base_price=None, *, attempts=0, remaining=None):
     if base_price is not None and (not math.isfinite(base_price) or base_price < 0):
         raise ValueError("同起点单价须为非负有限数。")
@@ -235,7 +368,15 @@ def assess(session, raw, base_price=None, *, attempts=0, remaining=None):
         specs = [workshop_target(pool, base, options[k], ilvl) for k in session["target"] if k]
         if not specs:
             raise ValueError("请至少选择一个目标词缀。")
-        state, reason = _read_state(pool, base, ilvl, raw, options)
+        state, reason = _read_state(
+            pool,
+            base,
+            ilvl,
+            raw,
+            options,
+            required_implicits=session.get("required_implicits", ()),
+            allowed_implicits=session.get("allowed_implicits", ()),
+        )
         if reason:
             return {"status": "停手", "reason": reason}
         ids = {m.mod_id for m in state.mods}
@@ -259,14 +400,14 @@ def assess(session, raw, base_price=None, *, attempts=0, remaining=None):
                 "reason": "已失去要保留的词缀："
                 + "、".join(mod_label(options[k]) for k in sorted(lost)),
             }
+        materials_only = session.get("materials_only", "steps" not in session)
         if len(info["matched"]) == len(specs):
             return {
                 **info,
                 "status": "达标停手",
                 "reason": "目标词缀和保留条件均已满足。",
-                "total": 0,
+                **({"expected_units": {}} if materials_only else {"total": 0}),
             }
-        materials_only = bool(session.get("materials_only"))
         if materials_only:
             market = {}
         else:
@@ -274,39 +415,31 @@ def assess(session, raw, base_price=None, *, attempts=0, remaining=None):
                 market = load_market(session.get("league") or "")
             except Exception:
                 market = {}
-        if "steps" not in session:
-            from poe2brain.crafting.route_cost import PolicyCosts
-
-            policies = (
-                PolicyCosts(pool, state, specs, market).ranked()
-                if market.get("ex_per_chaos")
-                else []
+        if session.get("checkpoints"):
+            return _next_checkpoint(pool, state, specs, options, session, info, market)
+        if session.get("compare_finish"):
+            info["single_item"] = materials_only
+            info["finish"] = finish_options(
+                pool, state, specs, protected, options, market.get("prices", {})
             )
-            if policies and policies[0]["steps"]:
-                best = policies[0]
-                step = best["steps"][0]
-                currencies = step["currencies"]
-                sequential = len(currencies) > 1 and not currencies[1].startswith("Omen of ")
-                return {
-                    **info,
-                    "status": "继续",
-                    "currencies": currencies[:1] if sequential else currencies,
-                    "reason": "先准备可替换的词缀，操作后重新粘贴。"
-                    if sequential
-                    else step["goal"],
-                    "total": best["expected_chaos"],
-                }
+        if "steps" not in session:
             prices = PriceBook.build(
                 {v.name: 1 for v in pool.list_levers()}, use_fallback_prices=False
             )
-            steps = route(pool, state, specs, prices, keep_ids=protected)
-            if steps:
+            plans = material_routes(pool, state, specs, options, prices)
+            if plans:
+                plan = plans[0]
+                step = plan["steps"][0]
+                names = step["currencies"]
                 return {
                     **info,
                     "status": "继续",
-                    "currencies": steps[0]["currencies"],
-                    "reason": steps[0]["goal"],
-                    "note": "此状态缺少完整的重试预算。",
+                    "currencies": names[:1] if step.get("sequential") else names,
+                    "reason": "先準備可替換的詞，操作後重新貼上。"
+                    if step.get("sequential")
+                    else step["goal"],
+                    "expected_units": plan.get("units"),
+                    "note": plan.get("unavailable"),
                 }
             return {
                 **info,
@@ -334,6 +467,12 @@ def assess(session, raw, base_price=None, *, attempts=0, remaining=None):
         else:
             prior, steps, repair = _staged_tail(session, state, specs)
             if not steps:
+                if info.get("finish"):
+                    return {
+                        **info,
+                        "status": "可选精修",
+                        "reason": "可以收手。以下是当前实物可保住目标词的精修分支。",
+                    }
                 return {
                     **info,
                     "status": "停手",

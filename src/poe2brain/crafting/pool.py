@@ -1174,6 +1174,8 @@ class ModPoolEngine:
         boss_tag: str | None = None,
         use_catalyst: bool = False,
     ) -> list[tuple[ModEntry, int]]:
+        if state.ilvl < min_mod_level:
+            return []
         eff_rarity = target_rarity or state.rarity
         open_p = state.has_open_prefix(eff_rarity)
         open_s = state.has_open_suffix(eff_rarity)
@@ -1200,7 +1202,7 @@ class ModPoolEngine:
                     continue
                 if mod.affix_side not in (AffixSide.PREFIX, AffixSide.SUFFIX):
                     continue
-                if mod.required_level > state.ilvl or mod.required_level < min_mod_level:
+                if mod.required_level > state.ilvl:
                     continue
                 if boss_tag is not None and mod.boss_tag != boss_tag:
                     continue
@@ -1219,6 +1221,18 @@ class ModPoolEngine:
                         w = int(round(w * (1.0 + state.quality / 20.0)))
                 out.append((mod, w))
 
+        if min_mod_level > 1:
+            # Keep the highest eligible tier of any otherwise excluded modifier type.
+            highest = {}
+            for mod, _ in out:
+                key = mod.source_pool, mod.affix_side, mod.mod_type
+                highest[key] = max(highest.get(key, 0), mod.required_level)
+            return [
+                (mod, w)
+                for mod, w in out
+                if mod.required_level >= min_mod_level
+                or mod.required_level == highest[mod.source_pool, mod.affix_side, mod.mod_type]
+            ]
         return out
 
     def _lookup_forced_mod_entry(self, base: BaseItemEntry, lever: LeverEntry) -> ModEntry | None:
@@ -1791,6 +1805,8 @@ class ModPoolEngine:
                     return m
             return pool[-1][0]
 
+        if nxt.ilvl < floor:
+            return nxt
         if "Transmutation" in lever.name and nxt.rarity == ItemRarity.NORMAL:
             nxt.rarity = ItemRarity.MAGIC
             pick = _weighted_pick(self.eligible_pool(nxt, min_mod_level=floor))

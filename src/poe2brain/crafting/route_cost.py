@@ -4,7 +4,7 @@
 import math
 import random
 from bisect import bisect_left
-from collections import defaultdict, deque
+from collections import Counter, defaultdict, deque
 from dataclasses import dataclass
 from itertools import combinations
 
@@ -110,12 +110,14 @@ class Click:
 
 
 class PolicyCosts:
-    def __init__(self, pool, initial, specs, market):
+    def __init__(self, pool, initial, specs, market=None):
         self.pool = pool
         self.initial = initial
         self.specs = specs
-        self.prices = market["prices"]
-        self.rate = market["ex_per_chaos"]
+        self.materials_only = market is None
+        self.prices = market["prices"] if market is not None else {}
+        self.rate = market["ex_per_chaos"] if market is not None else 1
+        self.objective = "total_units" if self.materials_only else "expected_chaos"
         self.mods = {m.mod_id: m for m in initial.mods}
         self.targets = {}
         self.canonical = {}
@@ -155,6 +157,8 @@ class PolicyCosts:
         )
 
     def cost(self, names):
+        if self.materials_only:
+            return len(names)
         if missing := (set(names) - self.prices.keys()):
             self.missing_prices.update(missing)
             return None
@@ -432,13 +436,15 @@ class PolicyCosts:
         self.chaos_repairs[ids] = best
         return best
 
-    def transitions(self, action, directed, chaos, sample=False):
-        """Money paid and remaining states after both the click and its cleanup."""
+    def transitions(self, action, directed, chaos, sample=False, *, usage=None):
+        """Expected cost, consumable usage and outcomes of a click and its recovery."""
         total = action.cost
         done = 0.0
         edges = defaultdict(float)
         branches = []
         clean_names = set()
+        if usage is not None:
+            usage.update(action.names)
         for (ids, side, desec), p in action.outcomes.items():
             if self.count(ids) == len(self.specs):
                 done += p
@@ -457,6 +463,10 @@ class PolicyCosts:
                 clean_names.add(names)
                 total += p * cost
             for kept, q in survivors.items():
+                if usage is not None and side is not None:
+                    repeats = 1 / repeat[3] if repeat else 1 + len(ids) - len(kept)
+                    for name in names:
+                        usage[name] += p * q * repeats
                 dest = action.rarity, kept
                 terminal = self.count(kept) == len(self.specs)
                 if terminal:
@@ -515,7 +525,7 @@ class PolicyCosts:
         expected = values[0]
         # Show a shortest positive-probability sequence to completion; the full
         # calculation above also follows all of the losing and recovery branches.
-        steps = self.witness(decisions)
+        steps = self.witness(decisions) or self.witness(decisions, recovery_rules)
         signature = (
             tuple(sorted((k, a.names) for k, a in decisions.items())),
             tuple(sorted((key, rule[2]) for key, rule in recovery_rules.items())),
@@ -559,7 +569,7 @@ class PolicyCosts:
                 }
             break
         return signature, {
-            "expected_chaos": expected / self.rate,
+            self.objective: expected / self.rate,
             "steps": steps,
             "recovery": [list(n) for n in sorted(clean_names)],
             "strategy": "按剩余总花费选择操作与补救"
@@ -578,19 +588,44 @@ class PolicyCosts:
             "first_miss": first_miss,
         }
 
-    def witness(self, decisions):
+    def _witness_outcomes(self, action, recovery):
+        for (ids, side, desec), p in sorted(action.outcomes.items(), key=lambda row: -row[1]):
+            if side is None:
+                yield ids, p, None
+            elif recovery and p:
+                directed, chaos, _ = recovery
+                repeat = chaos and action.rarity == RARE and self.chaos_repair(ids)
+                repair = repeat or self.cleanup(ids, side, desec, directed)
+                if repair:
+                    for kept, q in sorted(repair[1].items(), key=lambda row: -row[1]):
+                        yield (
+                            kept,
+                            p * q,
+                            {
+                                "side": side.value,
+                                "currencies": list(repair[2]),
+                                "count": 1 if repeat else 1 + len(ids) - len(kept),
+                                "chaos": bool(repeat),
+                            },
+                        )
+
+    def witness(self, decisions, recovery_rules=None):
         todo = deque([(self.start, [])])
         seen = {self.start}
         while todo:
             key, path = todo.popleft()
             a = decisions[key]
-            for (ids, side, _), p in sorted(a.outcomes.items(), key=lambda row: -row[1]):
-                if side:
+            repair = recovery_rules[key] if recovery_rules else None
+            for ids, p, cleanup in self._witness_outcomes(a, repair):
+                if not p:
                     continue
                 new = {self.targets[k] for k in ids if k in self.targets}
                 old = {self.targets[k] for k in key[1] if k in self.targets}
                 removed = next((self.mods[k].stat_text for k in key[1] if k not in ids), "")
                 step = {
+                    "before_ids": list(key[1]),
+                    "after_ids": list(ids),
+                    "before_rarity": key[0].value,
                     "currencies": list(a.names),
                     "sequential": len(a.names) > 1 and not a.names[1].startswith("Omen of "),
                     "chance": p,
@@ -601,6 +636,8 @@ class PolicyCosts:
                     "removed": removed,
                     "example": "",
                 }
+                if cleanup:
+                    step["cleanup"] = cleanup
                 branch = [*path, step]
                 if len(new) == len(self.specs):
                     return branch
@@ -608,18 +645,79 @@ class PolicyCosts:
                 if dest not in seen:
                     seen.add(dest)
                     todo.append((dest, branch))
-        first = decisions[self.start]
-        return [
-            {
-                "currencies": list(first.names),
-                "chance": first.progress or None,
-                "cost": first.cost,
-                "loss": first.loss,
-                "goal": "起步，随后按实际词缀继续",
-                "removed": "",
-                "example": "",
-            }
-        ]
+        return []
+
+    def describe_policy(self, route, options):
+        from poe2brain.crafting.checkpoints import finish_options, step_details
+        from poe2brain.crafting.workshop import mod_label
+
+        rules = {(r["rarity"], tuple(r["retained_ids"])): r for r in route["policy"]}
+        for step in route["steps"]:
+            if "after_ids" not in step:
+                continue
+            before_ids = tuple(step.pop("before_ids"))
+            after_ids = tuple(step.pop("after_ids"))
+            rarity = ItemRarity(step.pop("before_rarity"))
+            rule = rules[rarity.value, before_ids]
+            click = next(
+                a
+                for a in self.candidates((rarity, before_ids))
+                if list(a.names) == step["currencies"]
+            )
+            before = self.state(rarity, before_ids)
+            after = self.state(click.rarity, after_ids)
+            if removed := next((k for k in before_ids if k not in after_ids), None):
+                step["removed"] = mod_label(options[removed])
+            detail = step["guide"] = step_details(
+                self.pool, before, after, step, self.specs, options
+            )
+            if step is route["steps"][-1]:
+                detail["finish"] = finish_options(
+                    self.pool, before, self.specs, (), options, self.prices
+                )
+            branches = []
+            for (ids, side, desecrated), prob in click.outcomes.items():
+                if prob <= 0:
+                    continue
+                if side is None:
+                    if ids == after_ids or not (other := rules.get((click.rarity.value, ids))):
+                        continue
+                    hits = sorted(
+                        {self.targets[k] for k in ids if k not in before_ids and k in self.targets}
+                    )
+                    if hits:
+                        branches.append(
+                            {
+                                "hits": [self.specs[i].label for i in hits],
+                                "next": other["currencies"],
+                            }
+                        )
+                else:
+                    if self.count(ids) == len(self.specs):
+                        continue
+                    chaos = (
+                        rule["use_isolated_chaos"]
+                        and click.rarity == RARE
+                        and self.chaos_repair(ids)
+                    )
+                    repair = chaos or self.cleanup(ids, side, desecrated, rule["prefer_side_annul"])
+                    if repair:
+                        branches.append(
+                            {
+                                "side": side.value,
+                                "repair": list(repair[2]),
+                                "chaos": bool(chaos),
+                                "lost": [
+                                    self.specs[self.targets[k]].label
+                                    for k in before_ids
+                                    if k in self.targets and k not in ids
+                                ],
+                            }
+                        )
+            detail["branches"] = []
+            for branch in branches:
+                if branch not in detail["branches"]:
+                    detail["branches"].append(branch)
 
     def ranked(self, *, quantiles=False):
         policies = {}
@@ -635,7 +733,7 @@ class PolicyCosts:
             if result:
                 signature, policy = result
                 policies.setdefault(signature, (policy, (protect, directed, opener, chaos)))
-        ranked = sorted(policies.values(), key=lambda pair: pair[0]["expected_chaos"])
+        ranked = sorted(policies.values(), key=lambda pair: pair[0][self.objective])
         if ranked:
             original, params = ranked[0]
             overrides = {}
@@ -669,13 +767,42 @@ class PolicyCosts:
                 if result is None:
                     break
                 sig, improved = result
-                if improved["expected_chaos"] < original["expected_chaos"] * (1 - 1e-10):
+                if improved[self.objective] < original[self.objective] * (1 - 1e-10):
                     best_improved = sig, (improved, (*params, overrides))
                     original = improved
             if best_improved:
                 sig, data = best_improved
                 policies[sig] = data
-            ranked = sorted(policies.values(), key=lambda pair: pair[0]["expected_chaos"])
+            ranked = sorted(policies.values(), key=lambda pair: pair[0][self.objective])
         if quantiles and ranked:
             self.evaluate(*ranked[0][1], sample=True)
         return [p for p, _ in ranked]
+
+    def material_plan(self, options):
+        """Expected units of each consumable until completion on the same item."""
+        routes = self.ranked()
+        if not routes:
+            return None
+        best = routes[0]
+        rules = best["policy"]
+        keys = [(ItemRarity(r["rarity"]), tuple(r["retained_ids"])) for r in rules]
+        indices = {key: i for i, key in enumerate(keys)}
+        rows = []
+        materials = set()
+        for key, rule in zip(keys, rules, strict=True):
+            action = next(a for a in self.candidates(key) if list(a.names) == rule["currencies"])
+            usage = Counter()
+            _, done, edges, _, _ = self.transitions(
+                action, rule["prefer_side_annul"], rule["use_isolated_chaos"], usage=usage
+            )
+            rows.append((usage, done, {indices[k]: p for k, p in edges.items()}))
+            materials.update(usage)
+        units = {}
+        for name in sorted(materials):
+            values = absorption_values([(used[name], done, edges) for used, done, edges in rows])
+            if values is None:
+                return None
+            if values[0] > 0:
+                units[name] = values[0]
+        self.describe_policy(best, options)
+        return {"method": "same_item", "steps": best["steps"], "units": units}
