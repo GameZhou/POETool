@@ -62,6 +62,8 @@ class PageTitle(HTMLParser):
 
 def resolve_game_names(names):
     """Called from calculation workers, only with canonical game names."""
+    if os.environ.get("POE2BRAIN_LOCAL_TERMS_ONLY") == "1":
+        return
     cache = get_cache_dir()
     missing = {
         n
@@ -154,6 +156,8 @@ def sync_tree_terms(version):
 
 
 def ensure_tree_terms(version):
+    if os.environ.get("POE2BRAIN_LOCAL_TERMS_ONLY") == "1":
+        return
     if re.fullmatch(r"\d+_\d+", version):
         try:
             sync_tree_terms(version)

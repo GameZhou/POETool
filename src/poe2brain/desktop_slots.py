@@ -74,7 +74,7 @@ def comparison_sources(values, report=None):
     return paths
 
 
-def compare_builds(values, report=None):
+def compare_builds(values, report=None, *, detailed=False):
     from poe2brain.desktop_tree import active_tree
     from poe2brain.knowledge.tw_passives import display_term
     from poe2brain.pob.bridge import Pob2Bridge, Pob2BridgeError
@@ -83,14 +83,16 @@ def compare_builds(values, report=None):
     sources = comparison_sources(values, report)
     names = [src.stem if isinstance(src, Path) else src["label"] for src in sources]
     with BuildService(bridge=Pob2Bridge(use_daemon=False), owns_bridge=True) as service:
-        trees, captions, sides = [], [], []
+        trees, captions, sides, exports = [], [], [], []
         for slot, src, name in zip(("main", "ref"), sources, names, strict=True):
             code = src.read_text(encoding="utf-8-sig") if isinstance(src, Path) else src["code"]
             stats = service.load_build(code, slot=slot)
             role = display_term(stats.ascendancy_name or stats.class_name or "")
             skill = display_term(stats.main_skill or "")
             captions.append(f"{name} · 等級 {stats.level} {role} · {skill}")
-            trees.append(active_tree(service.export_build(slot=slot, fmt="xml")))
+            xml = service.export_build(slot=slot, fmt="xml")
+            exports.append(xml)
+            trees.append(active_tree(xml))
             side = service.bridge.call(
                 "get_character_snapshot",
                 {
@@ -116,8 +118,17 @@ def compare_builds(values, report=None):
                         side.setdefault("detailErrors", {})[key] = str(exc)
                         continue
                     side[key] = result.get("formulaBreakdowns", []) if key == "formula" else result
+            if detailed:
+                from poe2brain.desktop_compare_data import inspect_sources
+
+                side["treeVersion"] = trees[-1]["treeVersion"]
+                inspect_sources(service, slot, side, group)
             sides.append(side)
         data = service.compare_slots(slot_a="main", slot_b="ref").model_dump(mode="json")
+        if detailed:
+            from poe2brain.desktop_gear_swaps import gear_swaps
+
+            data["gear_swaps"] = gear_swaps(service, exports, sides)
         data.update(
             slot_a=names[0],
             slot_b=names[1],

@@ -2,7 +2,9 @@
 """Side-by-side rows for the active equipment, skill groups and PoB calculations."""
 
 import re
+from collections import defaultdict
 from dataclasses import dataclass, field
+from math import prod
 
 from poe2brain.desktop_config_tw import OPTION_LABELS, OPTION_VALUES
 from poe2brain.desktop_results import _affix, _slot_name, term
@@ -25,6 +27,7 @@ class Group:
     left: str = ""
     right: str = ""
     rows: list[Row] = field(default_factory=list)
+    slot: str | None = None
 
 
 def _show(value):
@@ -120,7 +123,7 @@ def equipment_groups(left, right):
     groups = []
     for slot in dict.fromkeys([*sides[0], *sides[1]]):
         a, b = (side.get(slot, {}) for side in sides)
-        group = Group(_slot_name(slot), _item_name(a), _item_name(b))
+        group = Group(_slot_name(slot), _item_name(a), _item_name(b), slot=slot)
         group.rows.append(_text("物品", _item_name(a) if a else None, _item_name(b) if b else None))
         rarities = {
             "NORMAL": "普通",
@@ -498,6 +501,152 @@ def calculation_groups(left, right):
     if errors.rows:
         groups.append(errors)
     return groups
+
+
+SOURCE_QUERIES = {
+    "dps": "傷害",
+    "crit": "暴擊",
+    "speed": "速度",
+    "life": "生命",
+    "es": "能量護盾",
+    "evasion": "閃避",
+    "armour": "護甲",
+    "spirit": "精魂",
+    "fireresist": "火焰抗性",
+    "coldresist": "冰冷抗性",
+    "lightningresist": "閃電抗性",
+    "chaosresist": "混沌抗性",
+}
+
+
+def inspect_sources(service, slot, side, group):
+    from poe2brain.desktop_character import _scenario
+    from poe2brain.pob.bridge import Pob2BridgeError
+
+    side["sources"] = {}
+    for query in SOURCE_QUERIES:
+        params = {"query": query, "slot": slot, "aliasOnly": True}
+        if group and query in ("dps", "crit", "speed"):
+            params["skillGroup"] = group
+        try:
+            side["sources"][query] = service.bridge.call("calc_breakdown", params)
+        except Pob2BridgeError as exc:
+            side.setdefault("detailErrors", {})[query] = str(exc)
+    scenario_slot = f"{slot}_scenario"
+    try:
+        service.clone_slot(slot, scenario_slot, activate=False)
+        service.audit_build(slot=scenario_slot, apply_dewater=True)
+        side["scenarios"] = {}
+        for mode in ("boss", "mapping"):
+            if mode == "mapping":
+                service.bridge.call(
+                    "set_config",
+                    {
+                        "slot": scenario_slot,
+                        "values": {"enemyIsBoss": "None", "presetBossSkills": "None"},
+                        "resetKeys": ["conditionKilledRecently", "conditionCritRecently"],
+                    },
+                )
+            snapshot = service.bridge.call("get_character_snapshot", {"slot": scenario_slot})
+            side["scenarios"][mode] = _scenario(snapshot)
+    except Pob2BridgeError as exc:
+        side.setdefault("detailErrors", {})["scenarios"] = str(exc)
+
+
+def _source_identity(mod, side):
+    from poe2brain.desktop_skill_sources import _item_display, _match_item, _passive_label
+
+    kind = mod.get("sourceType")
+    label = mod.get("sourceLabel") or kind or ""
+    if kind == "Item":
+        # Local defence rows identify the slot before the item name.
+        prefix, _, remainder = label.partition(": ")
+        names = {item["slot"] for item in side.get("items", [])}
+        matched, title, base, slot = _match_item(
+            side.get("items", []), remainder if prefix in names else label
+        )
+        slot = (matched or {}).get("slot") or slot or prefix
+        _, display = _item_display(matched, title, base, slot)
+        if "Jewel" in slot:
+            return "珠寶插槽", display
+        if "Weapon" in slot or "Quiver" in slot:
+            return "主副手武器", display
+        return "防具與飾品", display
+    if kind == "Tree":
+        return "天賦樹與昇華", _passive_label(label, side.get("treeVersion", "0_5"))
+    modules = {
+        "Skill": "技能與輔助寶石",
+        "Base": "角色基礎值",
+        "Config": "計算設定",
+        "Strength": "力量加成",
+        "Intelligence": "智慧加成",
+        "Dexterity": "敏捷加成",
+        "Quest": "章節獎勵",
+    }
+    module = modules.get(kind, "符文與其他")
+    return module, module if kind == label and kind in modules else term(label)
+
+
+def provenance_comparison(left, right):
+    """Compare like stats and scopes only. Multiply independent MORE modifiers."""
+    from poe2brain.desktop_skill_sources import OP_MAP, STAT_MAP
+
+    stat_labels = dict((key, label) for key, label, _ in DEFENCE + RESOURCES)
+    stat_labels.update({k + "Resist": v + "抗性" for k, v in ELEMENTS.items()})
+    stat_labels.update(
+        {
+            "Defences": "防禦",
+            "Armour (Local Defence)": "裝備基底護甲",
+            "Evasion (Local Defence)": "裝備基底閃避",
+            "EnergyShield (Local Defence)": "裝備基底能量護盾",
+        }
+    )
+    result = {}
+    for query, title in SOURCE_QUERIES.items():
+        buckets = []
+        counts = []
+        for side in (left, right):
+            calc = side.get("sources", {}).get(query, {})
+            mods = calc.get("modifiers") or []
+            counts.append([len(mods), calc.get("modifierCountTotal")])
+            cells = defaultdict(list)
+            for mod in mods:
+                op = mod.get("modType")
+                value = mod.get("value")
+                if op not in ("BASE", "INC", "MORE") or not isinstance(value, (int, float)):
+                    continue
+                module, label = _source_identity(mod, side)
+                key = module, mod["statName"], op, str(mod.get("flags") or "")
+                cells[key].append((label, value))
+            buckets.append(cells)
+        rows = []
+        for key in sorted(buckets[0].keys() | buckets[1].keys()):
+            module, stat, op, flags = key
+            totals, details = [], []
+            for cells, (listed, expected) in zip(buckets, counts, strict=True):
+                parts = cells.get(key, [])
+                if op == "MORE":
+                    total = (prod(1 + v / 100 for _, v in parts) - 1) * 100
+                else:
+                    total = sum(v for _, v in parts)
+                totals.append(total if parts or expected == listed else None)
+                details.append([[label, v] for label, v in parts])
+            name = stat_labels.get(stat) or STAT_MAP.get(stat, (None,))[0] or term(stat)
+            row = number_row(name, *totals, "%" if op in ("INC", "MORE") else "")
+            rows.append(
+                dict(
+                    module=module,
+                    stat=name,
+                    operation=OP_MAP[op],
+                    flags=flags,
+                    left=row.left,
+                    right=row.right,
+                    difference=row.difference,
+                    details=details,
+                )
+            )
+        result[query] = dict(title=title, rows=rows, counts=counts)
+    return result
 
 
 CONFIG_LABELS = {

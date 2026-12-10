@@ -15,4 +15,4 @@ if not "%POE2BRAIN_DESKTOP_RULES%"=="legacy" if exist ".workshop-dev\ExileWorksh
         exit /b 1
     )
 )
-start "" ".venv\Scripts\pythonw.exe" -m poe2brain.desktop
+start "" ".venv\Scripts\pythonw.exe" -m poe2brain.desktop %*

@@ -47,6 +47,7 @@ def present_skill(payload):
     s = payload.get("stats", {})
     calcs = payload.get("calcs", [])
     metrics, equation, factors, elements = [], [], [], []
+    zones = {"基礎傷害": [], "增加／減少": [], "更多／更少": [], "暴擊與敵人修正": []}
     if s:
         for label, key, digits, unit in (
             ("命中每秒傷害", "TotalDPS", 0, ""),
@@ -85,6 +86,7 @@ def present_skill(payload):
         equation.append(["綜合每秒傷害", number(s.get("CombinedDPS"))])
         if s.get("CritMultiplier") is not None:
             factors.append(["暴擊倍率", "× " + number(s["CritMultiplier"], 2)])
+            zones["暴擊與敵人修正"].append(f"暴擊倍率 × {s['CritMultiplier']:.2f}")
 
     for key, part in (payload.get("parts") or {}).items():
         label = key.replace("MainHand", "主手 · ").replace("OffHand", "副手 · ")
@@ -101,6 +103,8 @@ def present_skill(payload):
             inc = (row.get("inc") or "x 1").replace("x ", "×")
             more = (row.get("more") or "x 1").replace("x ", "×")
             factors.append([label, f"基礎 {base}　加算 {inc}　更多／更少 {more}"])
+            for category, value in (("基礎傷害", base), ("增加／減少", inc), ("更多／更少", more)):
+                zones[category].append(f"{label}　{value}")
         enemy = next(
             (
                 line.split(" (")[0]
@@ -111,6 +115,7 @@ def present_skill(payload):
         )
         if enemy:
             factors.append([label + " · 敵人修正", enemy.replace("x ", "×")])
+            zones["暴擊與敵人修正"].append(label + "　" + enemy.replace("x ", "×"))
 
     control = payload.get("control")
     if control:
@@ -125,6 +130,10 @@ def present_skill(payload):
     measured = [(name, (after / before - 1) * 100) for name, before, after in removed if before]
 
     return dict(
+        hit_parts={
+            k: v.get("hit") for k, v in (payload.get("parts") or {}).items() if v.get("hit")
+        },
+        zones=zones,
         metrics=metrics,
         equation=equation,
         factors=factors,

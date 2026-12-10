@@ -347,6 +347,37 @@ def collect_files_from_fs(paths: Iterable[pathlib.Path], root: pathlib.Path) -> 
     return out
 
 
+def webview_runtime_files() -> dict[str, bytes]:
+    """Bundle the locked Windows desktop dependencies alongside the versioned app."""
+    from importlib.metadata import distribution
+
+    from packaging.requirements import Requirement
+
+    packages = ["pywebview"]
+    visited = set()
+    files = {}
+    while packages:
+        name = packages.pop()
+        if name in visited:
+            continue
+        visited.add(name)
+        dist = distribution(name)
+        for entry in dist.files or ():
+            rel = entry.as_posix()
+            if ".." in entry.parts or is_excluded(rel):
+                continue
+            files[rel] = entry.locate().read_bytes()
+        for dependency in dist.requires or ():
+            req = Requirement(dependency)
+            if req.marker is None or req.marker.evaluate({"extra": ""}):
+                packages.append(req.name)
+    if not any(k.endswith("-win_amd64.pyd") for k in files):
+        fail("請使用工坊的 Windows x64 開發環境打包 WebView2。")
+    # The original updater extracts into a long, versioned temporary directory.
+    # Keep native-library paths out of that directory until the desktop starts.
+    return {"desktop_lib.zip": deterministic_zip_bytes(files)}
+
+
 def collect_app_files(repo_root: pathlib.Path) -> dict[str, bytes]:
     paths = [repo_root / "src", repo_root / "docs" / "zh" / "WORKSHOP_GUIDE.txt"]
     paths.extend(
@@ -361,7 +392,8 @@ def collect_app_files(repo_root: pathlib.Path) -> dict[str, bytes]:
             "sync_tw_names.py",
         )
     )
-    return collect_files_from_fs(paths, repo_root)
+    paths.append(repo_root / "benchmarks/fixtures/amazon_ice_shot_0_5_5.xml")
+    return {**collect_files_from_fs(paths, repo_root), **webview_runtime_files()}
 
 
 def split_base_zip(

@@ -1655,6 +1655,15 @@ def main():
     activate_desktop_rules()
     if sys.argv[1:] == ["--worker"]:
         args = json.load(sys.stdin)
+        if isinstance(args, dict) and "web_task" in args:
+            from poe2brain.desktop_web_data import run_task
+
+            try:
+                result = run_task(args["web_task"], args["params"])
+                print(json.dumps(result, allow_nan=False))
+            except Exception as exc:
+                print(json.dumps({"error": str(exc)}))
+            return
         if isinstance(args, dict) and ("compare_slots" in args or "inspect_slot" in args):
             from poe2brain.desktop_slots import compare_builds, inspect_slot
 
@@ -1707,14 +1716,22 @@ def main():
         sys.argv = ["poe2", *args]
         cli_main()
         return
+    if os.name == "nt" and "--tk" not in sys.argv:
+        try:
+            from poe2brain.desktop_web import run_desktop
+
+            run_desktop("craft" if "--craft" in sys.argv else "dashboard")
+            return
+        except (ImportError, RuntimeError, OSError) as exc:
+            messagebox.showinfo("流放工坊", f"將使用傳統介面。\n{exc}")
     if os.name == "nt":
         import ctypes
 
         ctypes.windll.user32.SetProcessDPIAware()
     try:
         Workshop(
-            open_character=sys.argv[1:] == ["--character"],
-            open_crafting=sys.argv[1:] == ["--craft"],
+            open_character="--character" in sys.argv,
+            open_crafting="--craft" in sys.argv,
         ).mainloop()
     except tk.TclError as exc:
         messagebox.showerror("流放工坊", str(exc))
