@@ -60,6 +60,7 @@ function rankCards(data) {
     max = Math.max(1, ...regular.map((r) => r.score));
   return stack(
     small("各項單獨模擬 · " + data.options.length + " / 15 項"),
+    data.baseline ? small(data.baseline) : null,
     data.prerequisite
       ? text("請先修正精魂，後續選項依修正後的角色計算。", "goldtext")
       : null,

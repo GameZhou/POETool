@@ -2187,6 +2187,79 @@ methods.get_character_snapshot = function(params)
 	return result
 end
 
+local function isFreeAmuletMount(group)
+	local gem = group.gemList and group.gemList[1]
+	return group.slot == "Amulet" and group.sourceItem and gem and gem.skillId == "RhoaMountPlayer" and gem.noReservation
+end
+
+-- Some imports represent the same mount as both a socketed gem and an item grant.
+-- Work on the desktop simulation slot, using the equipped item's actual PoB flags.
+methods.reconcile_amulet_mount = function(params)
+	local entry = ensureSlot(normalizeSlotName(params, "slot"), false)
+	local groups = build.skillsTab.socketGroupList
+	local mount, mountIndex
+	for index, group in ipairs(groups) do
+		if group.enabled ~= false and isFreeAmuletMount(group) then
+			if mount then return { merged = false } end
+			mount, mountIndex = group, index
+		end
+	end
+	if not mount then return { merged = false } end
+
+	local duplicate, duplicateIndex
+	for index, group in ipairs(groups) do
+		local gem = group.gemList and group.gemList[1]
+		if (not group.source or group.source == "") and (not group.slot or group.slot == "" or group.slot == "Amulet")
+			and group.enabled ~= false
+			and gem and gem.enabled ~= false and gem.skillId == "RhoaMountPlayer"
+			and gem.level == mount.gemList[1].level and (gem.quality or 0) == 0 and not gem.corrupted
+			and (group.set1 ~= false) == (mount.set1 ~= false) and (group.set2 ~= false) == (mount.set2 ~= false) then
+			if duplicate then return { merged = false } end
+			duplicate, duplicateIndex = group, index
+		end
+	end
+	if not duplicate then return { merged = false } end
+
+	-- Keep each support instance, including quality, corruption and enabled state.
+	-- Leave ambiguous or incompatible socket layouts for the player to resolve.
+	local supports, byFamily = {}, {}
+	for _, group in ipairs({ mount, duplicate }) do
+		for i = 2, #group.gemList do
+			local gem = group.gemList[i]
+			local effect = gem.gemData and gem.gemData.grantedEffect
+			if not (effect and effect.support and gem.skillId) then return { merged = false } end
+			local family = gem.gemData.gemFamily or gem.skillId
+			local existing = byFamily[family]
+			if existing then
+				if existing.gemId ~= gem.gemId or existing.skillId ~= gem.skillId or existing.level ~= gem.level
+					or existing.quality ~= gem.quality or existing.enabled ~= gem.enabled
+					or existing.enableGlobal1 ~= gem.enableGlobal1 or existing.enableGlobal2 ~= gem.enableGlobal2
+					or existing.corruptLevel ~= gem.corruptLevel or existing.corrupted ~= gem.corrupted then
+					return { merged = false }
+				end
+			else
+				byFamily[family] = gem
+				table.insert(supports, gem)
+			end
+		end
+	end
+	if #supports > 5 then return { merged = false } end
+
+	pushUndoSnapshot(entry)
+	mount.gemList = { mount.gemList[1], unpack(supports) }
+	mount.includeInFullDPS = mount.includeInFullDPS or duplicate.includeInFullDPS
+	-- Retain the group index so other skills and reports keep their references.
+	duplicate.enabled = false
+	duplicate.includeInFullDPS = false
+	duplicate.gemList = { duplicate.gemList[1] }
+	if build.mainSocketGroup == duplicateIndex then build.mainSocketGroup = mountIndex end
+	if build.calcsTab.input.skill_number == duplicateIndex then build.calcsTab.input.skill_number = mountIndex end
+	build.skillsTab:ProcessSocketGroup(duplicate)
+	build.skillsTab:ProcessSocketGroup(mount)
+	finalizeSlotMutation(entry)
+	return { merged = true }
+end
+
 methods.probe_character_reservations = function(params)
 	ensureSlot(normalizeSlotName(params, "slot"), false)
 	local results = {}
@@ -2194,7 +2267,7 @@ methods.probe_character_reservations = function(params)
 	local baseline = characterSnapshot(build.calcsTab.mainOutput)
 	if baseline.SpiritUnreserved >= 0 then return { candidates = results } end
 	for idx, group in ipairs(groups) do
-		if idx ~= build.mainSocketGroup and group.enabled ~= false then
+		if idx ~= build.mainSocketGroup and group.enabled ~= false and not isFreeAmuletMount(group) then
 			local reserving
 			for _, gem in ipairs(group.gemList or {}) do
 				local gemData = gem.gemData

@@ -131,6 +131,8 @@ def _additional_details(service, report):
     from poe2brain.knowledge.tw_passives import ensure_tree_terms
 
     bridge = service.bridge
+    if bridge.call("reconcile_amulet_mount", {"slot": "main"})["merged"]:
+        report["amulet_mount_reconciled"] = True
     configured = bridge.call(
         "get_character_snapshot", {"slot": "main", "includeItems": True, "compareSkills": True}
     )

@@ -319,9 +319,12 @@ def priorities(report, mode, points=0, *, structured=False):
         raise ValueError("请输入 0–125 个可用天赋点。")
     rows, notes = [], []
     mapping = mode == "清图"
+    baseline = ""
     with BuildService(bridge=Pob2Bridge(use_daemon=False), owns_bridge=True) as service:
         service.load_build(report["equipment_build_code"])
         bridge = service.bridge
+        # Older cached reports still contain both copies.
+        merged = bridge.call("reconcile_amulet_mount", {"slot": "main"})["merged"]
         if mapping:
             bridge.call(
                 "set_config",
@@ -331,9 +334,11 @@ def priorities(report, mode, points=0, *, structured=False):
                     "resetKeys": ["conditionKilledRecently", "conditionCritRecently"],
                 },
             )
-        snapshot = _fix_spirit(
-            service, bridge.call("get_character_snapshot", {"slot": "main"}), rows
-        )
+        snapshot = bridge.call("get_character_snapshot", {"slot": "main"})
+        if merged or report.get("amulet_mount_reconciled"):
+            spirit = snapshot["stats"]["SpiritUnreserved"]
+            baseline = f"護身符的恐喙鳥坐騎與輔助已計入，重複技能組已合併。剩餘精魂 {spirit:+g}。"
+        snapshot = _fix_spirit(service, snapshot, rows)
         if snapshot and points:
             metrics = [("FullDPS", "输出", 1), ("TotalEHP", "有效生命", 0.6 if mapping else 0.8)]
             if mapping:
@@ -382,11 +387,14 @@ def priorities(report, mode, points=0, *, structured=False):
                 for r in picked
             ],
             "prerequisite": has_spirit_prereq,
+            "baseline": baseline,
             "notes": notes,
         }
     lines = [
         ("heading", f"{mode} · 下一步可选提升（显示 {len(picked)} / 15 项）"),
     ]
+    if baseline:
+        lines.append(("body", baseline))
     if has_spirit_prereq and len(picked) > 1:
         lines.append(("body", "以下其余选项均以前置精魂修正为前提，并已在该状态下单独重算。"))
 
