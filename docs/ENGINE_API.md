@@ -2,6 +2,8 @@
 
 桌面角色分析和提升排序在独立 PoB 槽调用内部方法 `reconcile_amulet_mount`。当已装备护身符提供免预留的恐喙鸟坐骑，且存在可匹配的重复技能组时，引擎将辅助保留在装备技能上，并以重算后的剩余精魂比较候选。
 
+桌面端轮询 `GET /api/jobs/{job_id}` 时，运行中的角色分析和提升排序可返回 `progress`。`completed` 是已完成的阶段数，`total` 是总阶段数，`label` 是当前阶段。没有阶段数据时，顶栏显示活动动画。
+
 | Module | MCP tool | CLI | Purpose |
 | --- | --- | --- | --- |
 | **Health** | `poe2_status` | `poe2 version --json` | Verify patch (`0.5.5`), default league (`Forbidden Rites`), SQLite DB, and headless PoB2 readiness. |

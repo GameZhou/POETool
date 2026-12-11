@@ -6,6 +6,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass, field
 
+from poe2brain.desktop_progress import report_stage
 from poe2brain.desktop_results import _slot_name, term
 from poe2brain.knowledge.tw_names import tw_name
 from poe2brain.pob.bridge import Pob2Bridge
@@ -320,6 +321,8 @@ def priorities(report, mode, points=0, *, structured=False):
     rows, notes = [], []
     mapping = mode == "清图"
     baseline = ""
+    stages = 5 if points else 4
+    report_stage(0, stages, "載入構築與核對精魂")
     with BuildService(bridge=Pob2Bridge(use_daemon=False), owns_bridge=True) as service:
         service.load_build(report["equipment_build_code"])
         bridge = service.bridge
@@ -340,6 +343,7 @@ def priorities(report, mode, points=0, *, structured=False):
             baseline = f"護身符的恐喙鳥坐騎與輔助已計入，重複技能組已合併。剩餘精魂 {spirit:+g}。"
         snapshot = _fix_spirit(service, snapshot, rows)
         if snapshot and points:
+            report_stage(1, stages, "比較天賦")
             metrics = [("FullDPS", "输出", 1), ("TotalEHP", "有效生命", 0.6 if mapping else 0.8)]
             if mapping:
                 metrics.append(("EffectiveMovementSpeedMod", "移动速度", 1))
@@ -361,11 +365,13 @@ def priorities(report, mode, points=0, *, structured=False):
                         )
         if snapshot:
             weapon_set = snapshot.get("weaponSet", 1)
-            for label, fn, args in (
-                ("辅助宝石", _supports, (service, snapshot, mapping, rows)),
-                ("装备品质", _quality, (service, report, rows, mapping, weapon_set)),
-                ("项链灌注", _anoint, (service, report, rows, snapshot["stats"])),
-            ):
+            comparisons = (
+                ("輔助寶石", _supports, (service, snapshot, mapping, rows)),
+                ("裝備品質", _quality, (service, report, rows, mapping, weapon_set)),
+                ("項鏈灌注", _anoint, (service, report, rows, snapshot["stats"])),
+            )
+            for completed, (label, fn, args) in enumerate(comparisons, stages - len(comparisons)):
+                report_stage(completed, stages, f"比較{label}")
                 try:
                     fn(*args)
                 except Exception as exc:

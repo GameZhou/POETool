@@ -89,6 +89,22 @@ function busy() {
   b.textContent = state.job ? "取消作業" : "↻ 更新分析";
   b.disabled = !!state.job && !state.job.id;
   $("drawerCancel").hidden = !state.job?.id;
+  const bar = $("jobProgress"),
+    stage = $("jobStage"),
+    progress = state.job?.progress;
+  bar.hidden = stage.hidden = !state.job;
+  if (progress) {
+    const { completed, total, label } = progress;
+    stage.textContent = `第 ${completed + 1}/${total} 步 · ${label}`;
+    bar.setAttribute("aria-valuenow", Math.round((100 * completed) / total));
+    bar.setAttribute("aria-valuetext", stage.textContent);
+    bar.style.setProperty("--completed", completed / total);
+  } else {
+    stage.textContent = state.job ? "作業中…" : "";
+    bar.removeAttribute("aria-valuenow");
+    bar.removeAttribute("aria-valuetext");
+  }
+  bar.title = stage.textContent;
 }
 async function cancel() {
   if (state.job?.id) await api("jobs/" + state.job.id + "/cancel", {});

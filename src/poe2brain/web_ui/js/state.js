@@ -33,6 +33,13 @@ export async function run(path, params) {
       if (job.status === "done") return job.result;
       if (job.status === "error" || job.status === "cancelled")
         throw new Error(job.error || "已取消作業。");
+      if (
+        job.progress &&
+        state.job.progress?.completed !== job.progress.completed
+      ) {
+        state.job.progress = job.progress;
+        events.dispatchEvent(new Event("busy"));
+      }
     }
   } finally {
     state.job = null;

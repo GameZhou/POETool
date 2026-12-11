@@ -15,6 +15,7 @@ from tempfile import NamedTemporaryFile
 
 from poe2brain.config import get_cache_dir, get_pob2_paths
 from poe2brain.desktop_poecharm import is_poecharm, prepare_poecharm
+from poe2brain.desktop_progress import report_stage
 from poe2brain.desktop_rules import character_report_path, rules_label
 from poe2brain.pob.local_sync import candidate_local_pob2_build_dirs
 
@@ -131,6 +132,7 @@ def _additional_details(service, report):
     from poe2brain.knowledge.tw_passives import ensure_tree_terms
 
     bridge = service.bridge
+    report_stage(1, 6, "分析技能與裝備")
     if bridge.call("reconcile_amulet_mount", {"slot": "main"})["merged"]:
         report["amulet_mount_reconciled"] = True
     configured = bridge.call(
@@ -158,6 +160,7 @@ def _additional_details(service, report):
     except (ValueError, RuntimeError) as exc:
         errors["skill_analysis"] = str(exc)
     # The worker owns this engine. It can apply the audit in-memory without persisting a slot.
+    report_stage(2, 6, "模擬首領與清圖")
     report["audit"] = json.loads(service.audit_build(apply_dewater=True).model_dump_json())
     boss = bridge.call("get_character_snapshot", {"slot": "main", "compareSkills": True})
     report["scenarios"]["boss"] = _scenario(boss)
@@ -185,6 +188,7 @@ def _additional_details(service, report):
         errors["mapping"] = str(exc)
 
     suggestions = report["suggestions"] = {}
+    report_stage(3, 6, "比較精魂與輔助寶石")
     try:
         reserve = bridge.call("probe_character_reservations", {"slot": "main"})
         suggestions["reservation"] = reserve.get("candidates") or []
@@ -227,6 +231,7 @@ def _additional_details(service, report):
     except Exception as exc:
         errors["supports"] = str(exc)
 
+    report_stage(4, 6, "比較護盾與天賦")
     try:
         suggestions["shield"] = _shield_upgrade(service, report["items"])
     except Exception as exc:
@@ -241,6 +246,7 @@ def _additional_details(service, report):
         except Exception as exc:
             errors[metric] = str(exc)
 
+    report_stage(5, 6, "計算裝備詞綴權重")
     affixes = suggestions["affixes"] = []
     suffix = " Swap" if boss.get("weaponSet") == 2 else ""
     for item in report["items"]:
@@ -600,6 +606,7 @@ def analyse_character(source, *, snapshot=None):
     from poe2brain.pob.bridge import Pob2Bridge
     from poe2brain.pob.service import BuildService
 
+    report_stage(0, 6, "載入角色與 PoB")
     path = source_path(source)
     modified = None
     text = source

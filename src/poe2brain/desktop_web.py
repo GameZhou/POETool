@@ -28,6 +28,7 @@ from poe2brain.desktop_character import (
     save_character_report,
 )
 from poe2brain.desktop_first_run import load_skip_workshop_guide, save_skip_workshop_guide
+from poe2brain.desktop_progress import PROGRESS_ENV
 from poe2brain.desktop_rules import rules_label
 from poe2brain.desktop_simulation import Simulation
 from poe2brain.desktop_slots import saved_slots
@@ -63,6 +64,20 @@ class Jobs:
         self.lock = threading.RLock()
         self.jobs = {}
         self.proc = None
+        self.progress_dir = TemporaryDirectory(prefix="workshop-jobs-")
+
+    def snapshot(self, job_id):
+        with self.lock:
+            job = self.jobs[job_id].copy()
+            if job["status"] == "running":
+                try:
+                    job["progress"] = json.loads(
+                        (Path(self.progress_dir.name) / job_id).read_bytes()
+                    )
+                except (OSError, ValueError):
+                    # The worker may be starting or writing its next stage.
+                    pass
+            return job
 
     def start(self, task, params):
         with self.lock:
@@ -72,6 +87,8 @@ class Jobs:
             if python.name.lower() == "pythonw.exe":
                 python = python.with_name("python.exe")
             env = {**os.environ, "PYTHONUTF8": "1", "POE2BRAIN_LOCAL_TERMS_ONLY": "1"}
+            job_id = secrets.token_hex(12)
+            env[PROGRESS_ENV] = str(Path(self.progress_dir.name) / job_id)
             if root := env.get("WORKSHOP_ROOT"):
                 env["PYTHONPATH"] = os.pathsep.join(
                     [str(Path(root) / "runtime"), env.get("PYTHONPATH", "")]
@@ -87,7 +104,6 @@ class Jobs:
                 env=env,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
-            job_id = secrets.token_hex(12)
             self.proc = proc
             self.jobs = {job_id: {"status": "running"}, **dict(list(self.jobs.items())[:1])}
             threading.Thread(
@@ -133,6 +149,7 @@ class Jobs:
             with self.lock:
                 if self.proc is proc:
                     self.proc = None
+                (Path(self.progress_dir.name) / job_id).unlink(missing_ok=True)
 
     def cancel(self, job_id=None):
         with self.lock:
@@ -212,8 +229,7 @@ class Workshop:
         if path == "tools/catalogue":
             return tool_data(params)
         if path.startswith("jobs/"):
-            with self.jobs.lock:
-                return self.jobs.jobs[path.removeprefix("jobs/")].copy()
+            return self.jobs.snapshot(path.removeprefix("jobs/"))
         raise KeyError(path)
 
     def pick(self, kind):

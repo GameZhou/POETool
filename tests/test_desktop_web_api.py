@@ -5,11 +5,13 @@ import zipfile
 from functools import partial
 from http.client import HTTPConnection
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 
 import pytest
 
 from poe2brain import desktop_web
 from poe2brain.desktop_compare_data import provenance_comparison
+from poe2brain.desktop_progress import PROGRESS_ENV, report_stage
 from poe2brain.desktop_web import Handler, Workshop
 from poe2brain.desktop_web_data import craft_pool, present_snapshot, tool_data
 
@@ -134,6 +136,25 @@ def test_craft_affix_types_keep_tier_ids_and_item_level_limits():
     assert available["tiers"] == [[13, lowest]]
     eligible = craft_pool({"base": base, "ilvl": 100, "selected": lowest, "ids_only": "1"})
     assert not set(eligible).intersection(key for _, key in family["tiers"])
+
+
+def test_worker_progress_is_optional_and_scoped_to_the_running_job(monkeypatch):
+    jobs = desktop_web.Jobs()
+    jobs.jobs = {"first": {"status": "running"}, "second": {"status": "running"}}
+    progress_file = Path(jobs.progress_dir.name) / "first"
+    monkeypatch.setenv(PROGRESS_ENV, str(progress_file))
+    assert jobs.snapshot("first") == {"status": "running"}
+    progress_file.write_text("{", encoding="utf-8")
+    assert jobs.snapshot("first") == {"status": "running"}
+    report_stage(1, 4, "比較輔助寶石")
+    assert jobs.snapshot("first")["progress"] == {
+        "completed": 1,
+        "total": 4,
+        "label": "比較輔助寶石",
+    }
+    assert "progress" not in jobs.snapshot("second")
+    jobs.jobs["first"]["status"] = "cancelled"
+    assert jobs.snapshot("first") == {"status": "cancelled"}
 
 
 def test_failed_worker_retains_report(client):

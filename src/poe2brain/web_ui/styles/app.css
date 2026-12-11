@@ -92,6 +92,7 @@ small,
   display: none !important;
 }
 .top {
+  position: relative;
   height: 56px;
   border-bottom: 1px solid var(--bd);
   display: flex;
@@ -99,6 +100,41 @@ small,
   gap: 12px;
   padding: 0 18px;
   background: var(--s1);
+}
+#jobStage {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.88rem;
+  color: var(--tx-sub);
+}
+#jobProgress {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  overflow: hidden;
+  background: var(--gold-soft);
+}
+#jobProgress span {
+  display: block;
+  height: 100%;
+  background: var(--gold);
+  transform-origin: left;
+  transform: scaleX(var(--completed, 0));
+  transition: transform 180ms ease-out;
+}
+#jobProgress:not([aria-valuenow]) span {
+  width: 25%;
+  animation: job-travel 1.6s ease-in-out infinite alternate;
+}
+@keyframes job-travel {
+  from { transform: translateX(0); }
+  to { transform: translateX(300%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #jobProgress span { transition: none; }
+  #jobProgress:not([aria-valuenow]) span { animation: none; transform: none; }
 }
 .brand,
 .toolbar,

@@ -15,12 +15,16 @@
       </div>
       <span id="patch" class="tag"></span
       ><button id="character" class="character">選擇角色 ▾</button>
+      <span id="jobStage" role="status" hidden></span>
       <div class="toolbar">
         <button id="pob">↗ 開啟 PoB2</button
         ><button id="import">匯入角色</button>
         <button id="refresh" class="gold">↻ 更新分析</button
         ><button id="theme" title="切換主題" aria-label="切換主題">☼</button>
         <button id="raw" title="原始 JSON" aria-label="原始 JSON">{ }</button>
+      </div>
+      <div id="jobProgress" role="progressbar" aria-label="背景作業進度" hidden>
+        <span></span>
       </div>
     </header>
     <div class="shell">
