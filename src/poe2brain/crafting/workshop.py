@@ -173,7 +173,7 @@ def forced_description(mod):
     return texts.pop() if len(texts) == 1 else mod.stat_text
 
 
-def mod_label(mod):
+def mod_label_parts(mod):
     row = site_row(mod)
     if mod.currency_name and " or " in mod.stat_text:
         specific = translations().get("normal_by_id", {}).get(mod.mod_id, {})
@@ -203,7 +203,11 @@ def mod_label(mod):
             if mod.is_alloy or (mod.currency_name or "").endswith("Alloy")
             else "精髓限定"
         )
-    return " · ".join(filter(None, (tier, text.replace("\n", " / "), name, source)))
+    return tier, text.replace("\n", " / "), name, source
+
+
+def mod_label(mod):
+    return " · ".join(filter(None, mod_label_parts(mod)))
 
 
 def workshop_target(pool, base, mod, ilvl):

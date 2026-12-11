@@ -164,6 +164,7 @@ const paths = {
   gear: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z",
   compare: "M16 3h5v5 M4 20 21 3 M21 16v5h-5 M15 15l6 6 M4 4l5 5",
   craft: "m3 20 10-10 M8 4l4-2 8 8-4 4-8-8z M2 19l3 3",
+  simulation: "M9 3h6 M10 3v7l-6 9q-1 2 2 2h12q3 0 2-2l-6-9V3 M7 15h10",
   tools:
     "M3 5c0-4 18-4 18 0s-18 4-18 0zm0 0v14c0 4 18 4 18 0V5 M3 12c0 4 18 4 18 0",
   life: "M2 12h5l3-8 4 16 3-8h5",

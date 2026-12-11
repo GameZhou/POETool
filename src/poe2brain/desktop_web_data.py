@@ -194,8 +194,9 @@ def tool_data(params):
 
 
 def craft_pool(params):
-    from poe2brain.crafting.workshop import WorkshopPool, mod_label
+    from poe2brain.crafting.workshop import WorkshopPool, mod_label_parts
     from poe2brain.desktop_crafting import search_text
+    from poe2brain.toolbox_data import shape
 
     with WorkshopPool() as pool:
         bases = pool.bases()
@@ -210,16 +211,34 @@ def craft_pool(params):
             raise ValueError("物品等級須介於 1 至 100。")
         mods = pool.options(base, level)
         picked = [mods[k] for k in params.get("selected", "").split(",") if k in mods]
-        options = []
-        for key, mod in mods.items():
-            if picked:
+        if picked:
+            eligible = {}
+            for key, mod in mods.items():
                 try:
                     pool.compatible(base, [*picked, mod])
                 except ValueError:
                     continue
-            name = mod_label(mod)
-            options.append([key, name, mod.affix_side.value, search_text(name), mod.stat_text])
-        result = {"caps": [base.max_prefixes, base.max_suffixes], "options": options}
+                eligible[key] = mod
+            mods = eligible
+        if params.get("ids_only") == "1":
+            return list(mods)
+
+        options = []
+        types = {}
+        for mod in sorted(mods.values(), key=lambda m: (m.source_pool != "normal", m.display_tier)):
+            parts = mod_label_parts(mod)
+            name = " · ".join(filter(None, parts))
+            side = mod.affix_side.value
+            options.append([mod.mod_id, name, side, search_text(name), mod.stat_text])
+            family = (side, mod.source_pool, mod.mod_type, mod.family_id, mod.currency_name)
+            if family not in types:
+                caption = craft_type_name(mod, shape(parts[1]))
+                caption = " · ".join(filter(None, (caption, parts[3])))
+                types[family] = dict(name=caption, side=side, search=search_text(caption), tiers=[])
+            types[family]["tiers"].append([mod.display_tier, mod.mod_id])
+        result = dict(
+            caps=[base.max_prefixes, base.max_suffixes], options=options, types=list(types.values())
+        )
         if slot := params.get("slot"):
             from poe2brain.crafting.equipped import _start
 
@@ -240,6 +259,27 @@ def craft_pool(params):
                 desecrated=next((m.mod_id for m in state.mods if m.is_desecrated), None),
             )
         return result
+
+
+def craft_type_name(mod, caption):
+    # Some essence descriptions list every possible outcome under the same text.
+    if mod.currency_name:
+        specific = {
+            "LocalArmourAndEnergyShield": "增加 #% 護甲與能量護盾",
+            "LocalArmourAndEvasion": "增加 #% 護甲與閃避值",
+            "LocalEvasionAndEnergyShield": "增加 #% 閃避值與能量護盾",
+            "LocalEnergyShieldPercent": "增加 #% 能量護盾",
+            "LocalEvasionRatingIncreasePercent": "增加 #% 閃避值",
+            "LocalPhysicalDamageReductionRatingPercent": "增加 #% 護甲",
+            "PercentageStrength": "增加 #% 力量",
+            "PercentageDexterity": "增加 #% 敏捷",
+            "PercentageIntelligence": "增加 #% 智慧",
+        }
+        return specific.get(mod.mod_type, caption)
+    # These ladders change wording between tiers.
+    return {"AdditionalAmmo": "額外裝填弩箭", "JewelRadiusLargerRadius": "擴大珠寶範圍"}.get(
+        mod.mod_type, caption
+    )
 
 
 def comparison(params, report):
