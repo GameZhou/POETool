@@ -1,5 +1,7 @@
 import { api, query } from "../api.js";
 import { state, run, toast } from "../state.js";
+import { chooseTemplate } from "./craft_templates.js";
+import { craftAffixes } from "./craft_affixes.js";
 import {
   el,
   text,
@@ -29,7 +31,9 @@ let bases,
   options = [],
   caps = [3, 3],
   objective = "dps";
+let renderSlot = craftAffixes({ options: [], types: [] }, "", ilvl);
 let sets,
+  template,
   fractured,
   desecrated,
   result,
@@ -37,6 +41,7 @@ let sets,
   reason = "",
   rev = 0;
 function reset() {
+  template = null;
   sets = { initial: Array(6).fill(null), target: Array(6).fill(null) };
   fractured = desecrated = null;
   result = session = null;
@@ -47,8 +52,7 @@ async function loadPool(slot = "") {
   const id = ++rev,
     p = await query("craft/pool", { base, ilvl, slot });
   if (id !== rev) return;
-  options = p.options;
-  caps = p.caps;
+  usePool(p);
   if (p.initial) {
     sets.initial = p.initial;
     rarity = p.rarity;
@@ -56,6 +60,11 @@ async function loadPool(slot = "") {
     desecrated = p.desecrated;
     reason = p.reason;
   }
+}
+function usePool(pool) {
+  options = pool.options;
+  caps = pool.caps;
+  renderSlot = craftAffixes(pool, base, ilvl);
 }
 export function follow(plan) {
   const raw = el("textarea"),
@@ -102,7 +111,7 @@ export async function craft(root) {
     } else toast("目前詞池未收錄這個基底。");
   }
   if (!root.isConnected) return;
-  function draw() {
+  function draw(focusSlot = -1) {
     const current = bases.find((x) => x[0] === base),
       level = input("number", ilvl, "物品等級");
     level.min = 1;
@@ -114,12 +123,15 @@ export async function craft(root) {
         throw new Error("請輸入 1–100 的物品等級。");
       }
       ilvl = n;
+      template = null;
       result = session = null;
       if (base) {
         await loadPool();
         const valid = new Set(options.map((x) => x[0]));
         for (const k of ["initial", "target"])
           sets[k] = sets[k].map((x) => (valid.has(x) ? x : null));
+        if (!sets.initial.includes(fractured)) fractured = null;
+        if (!sets.initial.includes(desecrated)) desecrated = null;
       }
       draw();
     });
@@ -131,46 +143,54 @@ export async function craft(root) {
         await loadPool();
         draw();
       });
+    const templates = () =>
+      chooseTemplate(ilvl, (chosen, id, pool) => {
+        if (!root.isConnected) return;
+        if (
+          !chosen.target.every(
+            (key) => !key || pool.options.some(([k]) => k === key),
+          )
+        )
+          throw new Error("詞池已更新，請重新選擇模板。");
+        ++rev;
+        if (base !== id) {
+          reset();
+          rarity = "auto";
+        }
+        base = id;
+        usePool(pool);
+        sets.target = [...chosen.target];
+        group = "target";
+        result = session = null;
+        const variant = chosen.bases.find(([key]) => key === id)?.[1];
+        template = variant
+          ? { ...chosen, name: chosen.name + " · " + variant }
+          : chosen;
+        draw();
+      });
     const slots = Array.from({ length: 3 }, (_, i) => [i, i + 3])
       .flat()
       .map((i) => {
-        const key = sets[group][i],
-          name = options.find((x) => x[0] === key)?.[1],
-          side = i < 3 ? "前綴" : "後綴";
-        const b = btn(
-          stack(small(side + " " + ((i % 3) + 1)), text(name || "＋ 選擇詞綴")),
-          async () => {
-            const selected = sets[group].filter((x, n) => n !== i && x);
-            const valid = selected.length
-              ? (
-                  await query("craft/pool", {
-                    base,
-                    ilvl,
-                    selected: selected.join(","),
-                  })
-                ).options
-              : options;
-            searchable(
-              "選擇" + side,
-              [
-                ["", "清空此槽位"],
-                ...valid.filter((x) => x[2] === (i < 3 ? "prefix" : "suffix")),
-              ],
-              (v) => {
-                if (group === "initial") {
-                  if (key === fractured) fractured = null;
-                  if (key === desecrated) desecrated = null;
-                }
-                sets[group][i] = v || null;
-                result = session = null;
-                draw();
-              },
-            );
+        const enabled = Boolean(base) && i % 3 < caps[i < 3 ? 0 : 1];
+        return renderSlot(
+          i,
+          sets[group],
+          enabled,
+          (next, tierChange = false) => {
+            const previous = sets[group][i];
+            if (next === previous) return;
+            if (group === "initial" && previous) {
+              if (previous === fractured) fractured = tierChange ? next : null;
+              if (previous === desecrated)
+                desecrated = tierChange ? next : null;
+            }
+            sets[group][i] = next;
+            if (group === "target") template = null;
+            result = session = null;
+            draw(tierChange ? i : -1);
           },
-          "affixslot",
+          focusSlot === i,
         );
-        b.disabled = !base || i % 3 >= caps[i < 3 ? 0 : 1];
-        return b;
       });
     const payload = () => ({
       base,
@@ -208,15 +228,28 @@ export async function craft(root) {
       "裝備藍圖",
       stack(
         row(
-          btn(current ? current[1] : "選擇物品基底", chooseBase),
+          btn("選擇裝備模板", templates, "gold"),
+          btn(template?.baseName || current?.[1] || "選擇物品基底", chooseBase),
           el("label", "", "物等", level),
         ),
         el(
           "div",
           "itemtitle",
-          el("h2", "", current?.[1] || "尚未選擇基底"),
-          small(current?.[2] || ""),
+          el("h2", "", template?.baseName || current?.[1] || "尚未選擇基底"),
+          template
+            ? Object.assign(small("模板　" + template.name), {
+                title: [template.baseName, ...template.details].join("\n"),
+              })
+            : small(current?.[2] || ""),
         ),
+        template?.skipped.length
+          ? el(
+              "div",
+              "note",
+              "未帶入的目標詞綴",
+              ...template.skipped.map((s) => el("div", "", s)),
+            )
+          : null,
         row(
           el(
             "label",

@@ -427,21 +427,25 @@ async function regexView(panel) {
     ),
   );
   if (!manual) {
-    const choices = await query("tools/catalogue", {
+    const families = await query("tools/catalogue", {
       tab: "chips",
       group: r.slug,
       lang: r.lang,
     });
     if (!box.isConnected) return;
+    // The stash regex uses only the first clause of each compound affix.
+    const choices = families.map((f) => ({
+      name: f.name.split(" / ", 1)[0],
+      term: f.tiers[0][3],
+    }));
     const render = () => {
       chips.replaceChildren(
         ...choices
-          .filter((f) => matches([f.name], search.value))
-          .map((f) => {
-            const term = f.tiers[0][3],
-              active = r.terms.includes(term);
+          .filter(({ name }) => matches([name], search.value))
+          .map(({ name, term }) => {
+            const active = r.terms.includes(term);
             const b = btn(
-              f.name,
+              name,
               () => {
                 r.terms = active
                   ? r.terms.filter((v) => v !== term)

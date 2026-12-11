@@ -117,6 +117,25 @@ def test_old_snapshot_and_empty_slots():
     assert craft_pool({})
 
 
+def test_craft_affix_types_keep_tier_ids_and_item_level_limits():
+    base = next(row[0] for row in craft_pool({}) if row[2] == "Amber Amulet")
+    lowest = "IncreasedMana1"
+    pool = craft_pool({"base": base, "ilvl": 100})
+    family = next(t for t in pool["types"] if [13, lowest] in t["tiers"])
+    assert family["side"] == "prefix"
+    assert [tier for tier, _ in family["tiers"]] == list(range(1, 14))
+    assert "#" in family["name"] and "T1" not in family["name"]
+    flat = [key for t in pool["types"] for _, key in t["tiers"]]
+    assert len(flat) == len(set(flat)) == len(pool["options"])
+    assert set(flat) == {row[0] for row in pool["options"]}
+
+    low = craft_pool({"base": base, "ilvl": 1})
+    available = next(t for t in low["types"] if [13, lowest] in t["tiers"])
+    assert available["tiers"] == [[13, lowest]]
+    eligible = craft_pool({"base": base, "ilvl": 100, "selected": lowest, "ids_only": "1"})
+    assert not set(eligible).intersection(key for _, key in family["tiers"])
+
+
 def test_failed_worker_retains_report(client):
     from time import monotonic, sleep
 

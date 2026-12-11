@@ -29,6 +29,7 @@ from poe2brain.desktop_character import (
 )
 from poe2brain.desktop_first_run import load_skip_workshop_guide, save_skip_workshop_guide
 from poe2brain.desktop_rules import rules_label
+from poe2brain.desktop_simulation import Simulation
 from poe2brain.desktop_slots import saved_slots
 from poe2brain.desktop_web_data import (
     GUIDE,
@@ -148,6 +149,7 @@ class Workshop:
         self.page = page
         self.window = None
         self.jobs = Jobs()
+        self.simulation = Simulation()
         self.lock = threading.Lock()
         self.prefs_file = get_cache_dir() / "desktop-web-prefs.json"
         try:
@@ -177,6 +179,9 @@ class Workshop:
         return [str(p) for p in available_saves(directory, launcher)]
 
     def get(self, path, params):
+        if path == "simulation":
+            with self.lock:
+                return self.simulation.snapshot()
         if path == "bootstrap":
             return dict(
                 patch=POE2_PATCH,
@@ -200,6 +205,10 @@ class Workshop:
             return tree_geometry(path.removeprefix("tree/geometry/"))
         if path == "craft/pool":
             return craft_pool(params)
+        if path == "craft/templates":
+            from poe2brain.desktop_craft_templates import craft_templates
+
+            return craft_templates(params)
         if path == "tools/catalogue":
             return tool_data(params)
         if path.startswith("jobs/"):
@@ -233,6 +242,16 @@ class Workshop:
         return {"source": str(path) if path else ""}
 
     def post(self, path, p):
+        if path in (
+            "simulation/import",
+            "simulation/use",
+            "simulation/reveal",
+            "simulation/reset",
+            "simulation/base",
+            "simulation/cancel_emotions",
+        ):
+            with self.lock:
+                return self.simulation.update(path.split("/")[1], p)
         if path.startswith("market/"):
             from poe2brain.desktop_market import market_leagues, market_options, open_market
 

@@ -59,9 +59,7 @@ def _translate_mods(item, options):
             m.raw_text = re.sub("#", lambda _, ns=nums: next(ns), next(iter(choices)))
 
 
-def _read_state(
-    pool, base, ilvl, raw, options, *, rune_lines=None, required_implicits=(), allowed_implicits=()
-):
+def parse_craft_clipboard(raw):
     if not raw.strip():
         raise ValueError("请贴上包含基底、物品等级和全部词缀的装备文本。")
 
@@ -97,13 +95,21 @@ def _read_state(
 
     raw = re.sub(r"\{[^\n{}]*\}", header, raw)
     for text, flag in (
+        ("雙重腐化", "Twice Corrupted"),
+        ("双重腐化", "Twice Corrupted"),
         ("已鏡像", "Mirrored"),
         ("已镜像", "Mirrored"),
         ("已聖化", "Sanctified"),
         ("已圣化", "Sanctified"),
     ):
         raw = re.sub(rf"(?m)^\s*{text}\s*$", flag, raw)
-    item = parse_clipboard_item(raw)
+    return parse_clipboard_item(raw)
+
+
+def _read_state(
+    pool, base, ilvl, raw, options, *, rune_lines=None, required_implicits=(), allowed_implicits=()
+):
+    item = parse_craft_clipboard(raw)
     if item.rarity == ItemRarity.MAGIC and item.base_type != base.name:
         # A Chinese magic name can include a random prefix and suffix in the nameplate.
         from poe2brain.desktop_crafting import search_text

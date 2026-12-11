@@ -20,6 +20,7 @@ import { skills } from "./views/skills.js";
 import { gear } from "./views/gear.js";
 import { compare } from "./views/compare.js";
 import { craft } from "./views/craft.js";
+import { simulation } from "./views/simulation.js";
 import { tools } from "./views/tools.js";
 const pages = {
   dashboard: ["角色總覽", dashboard],
@@ -27,6 +28,7 @@ const pages = {
   gear: ["裝備與提升", gear],
   compare: ["構築對比", compare],
   craft: ["裝備製作工坊", craft],
+  simulation: ["模擬做裝", simulation],
   tools: ["資料與正則", tools],
 };
 function navigate() {

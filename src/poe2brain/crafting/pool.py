@@ -885,8 +885,10 @@ class ModPoolEngine:
             max_display_tier=effective_max_tier,
         )
 
-    def parse_state_from_item(self, item: ParsedItem) -> CraftingState:
-        base = self.resolve_base(item.base_type)
+    def parse_state_from_item(
+        self, item: ParsedItem, *, base: BaseItemEntry | None = None
+    ) -> CraftingState:
+        base = base or self.resolve_base(item.base_type)
         ilvl = item.item_level or max(base.drop_level, item.requirements.level, 82)
         all_tiers = self.get_mod_tiers(base.poe2db_slug)
 
